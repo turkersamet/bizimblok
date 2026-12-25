@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "dev": "bizim-blok-dev",
+    "staging": "bizim-blok-staging",
+    "prod": "bizim-blok-prod"
+  }
+}

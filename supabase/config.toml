@@ -1,0 +1,36 @@
+# Bizim Blok — Supabase Yerel / Proje Konfigürasyon Şablonu
+# Bölge şartı: eu-central-1 (Frankfurt) | PostgreSQL >= 15 | pg_cron + btree_gist
+# Supavisor: transaction pooling | lock_timeout = 5s | statement_timeout = 30s
+
+project_id = "bizim-blok-dev"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[db.pooler]
+enabled = true
+port = 54329
+pool_mode = "transaction"
+default_pool_size = 20
+max_client_conn = 100
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+enable_signup = false
+
+# Firebase Third-Party Auth (dev/staging/prod projelerinde ayrı ayrı etkinleştirilir)
+[auth.third_party.firebase]
+enabled = false
+project_id = "bizim-blok-dev"

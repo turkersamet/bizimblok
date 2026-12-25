@@ -1,0 +1,14 @@
+title = "Bizim Blok Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Örnek konfigürasyon dosyaları hariç tutuldu"
+paths = [
+  '''\.env\.example$''',
+  '''supabase/\.env\.vault\.example$''',
+  '''config/dart_defines/.*\.example\.json$''',
+  '''\.firebaserc\.example$''',
+  '''docs/.*\.md$''',
+]
