@@ -1,6 +1,6 @@
-import 'package:bizim_blok/app.dart';
+import 'package:bizim_blok/core/screens/status_pages.dart';
+import 'package:bizim_blok/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -17,13 +17,14 @@ void main() {
     });
 
     await tester.pumpWidget(
-      ProviderScope(
-        child: MediaQuery(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
           data: MediaQueryData(
             size: size,
             textScaler: TextScaler.linear(textScale),
           ),
-          child: const BizimBlokApp(),
+          child: const FoundationShellPage(),
         ),
       ),
     );
@@ -31,20 +32,23 @@ void main() {
   }
 
   testWidgets(
-    'renders mobile bottom NavigationBar (<600 px) with no overflow',
+    'renders compact left NavigationRail (<600 px) with no overflow',
     (tester) async {
       await pumpAtSize(tester, const Size(390, 844), textScale: 2.0);
-      expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.byType(NavigationRail), findsNothing);
+      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      expect(rail.labelType, NavigationRailLabelType.none);
+      expect(rail.minWidth, 52);
+      expect(find.byType(NavigationBar), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('renders tablet NavigationRail (600-1024 px) with no overflow', (
+  testWidgets('renders labeled tablet NavigationRail (600-1024 px)', (
     tester,
   ) async {
     await pumpAtSize(tester, const Size(800, 1024));
-    expect(find.byType(NavigationRail), findsOneWidget);
+    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(rail.labelType, NavigationRailLabelType.all);
     expect(find.byType(NavigationBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -67,7 +71,7 @@ void main() {
     tester,
   ) async {
     await pumpAtSize(tester, const Size(390, 844), textScale: 2.0);
-    await tester.tap(find.text('Durumlar'));
+    await tester.tap(find.byIcon(Icons.layers_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Yeniden Dene'), findsOneWidget);
     expect(tester.takeException(), isNull);

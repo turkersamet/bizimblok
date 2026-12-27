@@ -1,16 +1,1 @@
-{
-  "storage": {
-    "rules": "storage.rules"
-  },
-  "functions": [],
-  "hosting": {
-    "public": "build/web",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
-    ]
-  }
-}
+{"storage":{"rules":"storage.rules"},"functions":[],"hosting":{"public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}]},"flutter":{"platforms":{"android":{"default":{"projectId":"bizimblok-37cc5","appId":"1:13659762542:android:5d0ba8c5e157b5dedcdb7f","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"bizimblok-37cc5","configurations":{"android":"1:13659762542:android:5d0ba8c5e157b5dedcdb7f","ios":"1:13659762542:ios:6f9e39b0b79cfa4bdcdb7f","web":"1:13659762542:web:ae66d21033f9e2e9dcdb7f"}}}}}}

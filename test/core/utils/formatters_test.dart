@@ -38,4 +38,18 @@ void main() {
       expect(formatTarihSaatTR(utc), '26.12.2026 01:30');
     });
   });
+
+  group('formatTelefonTR / normalizeTelefonE164', () {
+    test('normalizes and formats Turkish mobile numbers cleanly', () {
+      expect(normalizeTelefonE164('5055554455'), '+905055554455');
+      expect(normalizeTelefonE164('0505 555 44 55'), '+905055554455');
+      expect(normalizeTelefonE164('+905055554455'), '+905055554455');
+      expect(normalizeTelefonE164('12345'), isNull);
+
+      expect(formatTelefonTR('5055554455'), '0505 555 44 55');
+      expect(formatTelefonTR('+905055554455'), '0505 555 44 55');
+      expect(formatTelefonTR('05** *** ** 67'), '05** *** ** 67');
+      expect(formatTelefonTR('ali@ornek.com'), 'ali@ornek.com');
+    });
+  });
 }

@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Bizim Blok — Firebase Storage Güvenlik Kuralları
+// Dekontlar yalnızca oturum açmış kullanıcı tarafından kendi klasörüne yüklenebilir.
+// Doğrudan istemci okuması kapalıdır; okuma yalnızca Edge Function üzerinden
+// magic-byte doğrulamalı ve 15 dk süreli V4 signed URL ile yapılır.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /dekontlar/{yapiId}/{uid}/{fileName} {
+      allow read: if false;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|image/png|image/jpeg|image/webp');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -91,3 +91,35 @@ String formatTarihSaatTR(DateTime dateTime) {
   final dakika = s.minute.toString().padLeft(2, '0');
   return '$gun.$ay.$yil $saat:$dakika';
 }
+
+/// Türkiye telefon numarasını `+905055554455` E.164 biçimine normalize eder.
+/// Geçersiz girişte `null` döner.
+String? normalizeTelefonE164(String raw) {
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  String national;
+  if (digits.length == 10 && RegExp(r'^[2-5]').hasMatch(digits)) {
+    national = digits;
+  } else if (digits.length == 11 && digits.startsWith('0')) {
+    national = digits.substring(1);
+  } else if (digits.length == 12 && digits.startsWith('90')) {
+    national = digits.substring(2);
+  } else {
+    return null;
+  }
+  if (!RegExp(r'^[2-5]\d{9}$').hasMatch(national)) return null;
+  return '+90$national';
+}
+
+/// İletişim metnini görüntüleme için biçimlendirir:
+/// Türk telefon numaraları `0505 555 44 55` olarak gösterilir; e-posta veya
+/// zaten maskelenmiş metinler (`05** *** ** 67`) olduğu gibi bırakılır.
+String formatTelefonTR(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.contains('*') || trimmed.contains('@')) return trimmed;
+
+  final e164 = normalizeTelefonE164(trimmed);
+  if (e164 == null) return trimmed;
+
+  final d = e164.substring(3); // 10 hane: 5055554455
+  return '0${d.substring(0, 3)} ${d.substring(3, 6)} ${d.substring(6, 8)} ${d.substring(8, 10)}';
+}

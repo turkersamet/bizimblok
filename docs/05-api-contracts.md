@@ -52,7 +52,7 @@ Her mutasyon RPC'si transaction başında `INSERT INTO idempotency_keys (idempot
 | Uç Nokta | Faz | Girdi (Özet) | Çıktı | Yetkili Roller |
 |---|---|---|---|---|
 | `yapiOlustur` / `bolumOlustur` / `blokOlustur` | F1 | `yapi/bolum/blok payload` | `id, claimRefreshRequired?, uyari?` | `oturum`/`yonetici`/`orgYon.` |
-| `hizliKurulumTamamla` | F1 | `yapiAdi, daireSayisi, aidatKurus, iban?` | `yapiId, projeId, cuzdanId, sablonId` | `oturum` |
+| `hizliKurulumTamamla` | F1 | `yapiAdi, yapiTuru ('apartman'\|'site'), blokSayisi?, tumBloklariYonet?, daireSayisi (site için blok başına), aidatKurus, iban?` | `yapiId, projeId, cuzdanId, sablonId, blokSayisi, toplamBolumSayisi` | `oturum` |
 | `kisiOlustur` / `kisiGuncelle` / `iletisimGuncelle` | F1 | `kisi/iletisim payload` | `kisiId` | `yonetici`, `orgYon.` |
 | `davetOlustur` / `davetDogrulaVeSahiplen` | F1 | `kisiId, hedef / davetKodu` | `davetId / authClaimOk, claimRefreshRequired` | `yonetici` / `oturum` |
 | `kisiBirlestir` *(internal)* | F1 | `yapiId, eskiYerelKisiId, yeniGlobalKisiId` | `aktarilanTahakkukAdet, birlesenAvansKurus` | `service_role` |
@@ -61,13 +61,16 @@ Her mutasyon RPC'si transaction başında `INSERT INTO idempotency_keys (idempot
 | `tahakkukOlustur` / `topluBorclandirmaOlustur` | F1 | `idempotencyKey, yapiId, ..., tutarKurus, dagitimModeli?, kararId?` | `tahakkukId / topluIslemId, uretilenAdet` | `yonetici`, `orgYon.` |
 | `giderKaydetVeOde` / `gelirKaydetVeTahsilEt` | F1 | `idempotencyKey, yapiId, karsiTaraf, kategoriKodu, tutarKurus, cuzdanId, yontem, dekontPath?` | `tahakkukId, tahsilatId` | `yonetici`, `orgYon.` |
 | `tahsilatOlustur` / `tersKayitOlustur` / `topluTersKayitOlustur` | F1 | `idempotencyKey, tahakkukId / topluIslemId, ...` | `tahsilatId / tersTahakkukId` | `yonetici`, `orgYon.` |
-| `odemeBildirimiOlustur` / `odemeBildirimiOnayla` | F1 | `idempotencyKey, bildirim payload / bildirimId, onaylaMi, retNedeni?` | `bildirimId / tahsilatId?, durum` | `malik`/`kiraci`/`ayr.` / `yonetici` |
+| `odemeBildirimiOlustur` / `odemeBildirimiOnayla` | F1 | `idempotencyKey, yapiId, tutarKurus, bolumId?, hedefCuzdanId?, dekontPath?, aciklama?` / `bildirimId, onaylaMi, retNedeni?` | `bildirimId, durum, hedefCuzdanId, otomatikOnaylandi` *(aktif `yonetici` eklediğinde `onaylandi` + cüzdana anında işlenir)* | `malik`/`kiraci`/`ayr.` / `yonetici` |
+| `odemeBildirimleriListele` / `dekontUrlGetir` | F1 | `yapiId` / `yapiId, bildirimId` | `items[]` (`bolum_etiketi`, `hedef_cuzdan_adi`, `gonderen_adi`) / `url (15 dk V4 signed URL), expiresInSeconds, mimeType` | `yonetici`, `orgYon.` *(kendi dekontu için gönderen)* |
 | `acilisDevriOlustur` | F1 | `idempotencyKey, yapiId, bolumId?, tutarKurus, devirFaizKurus?, devirTarihi` | `tahakkukId` | `yonetici`, `orgYon.` |
-| `kararOlustur` / `duyuruOlustur` / `belgeOlustur` | F1 | `yapiId, payload` | `id` | `yonetici`, `orgYon.` |
-| `talepOlustur` / `talepDurumGuncelle` | F1 | `talep payload / talepId, durum, fotoPaths?, faturaPath?, mazeretNotu?` | `talepId, durum` | `malik`/`kiraci`/`sakin`/`tedarikci`/`personel`/`yonetici` |
-| `yasalRaporOlustur` | F1 | `yapiId, raporTipi, donemId?, fonTuru?, format` | `signedUrl (15 dk)` *(>500 satır asenkron kuyruk)* | `yonetici`, `eski yön.`, `denetci*`, `temsilci*`, `malik`/`kiraci`/`ayr.`, `avukat*` |
-| `bildirimOkunduIsaretle` / `cihazKaydet` / `tumCihazlardanCikisYap` | F1 | `bildirimId? / fcmToken, platform` | `ok` | `oturum` |
-| `kvkkVeriSilmeIsle` / `kvkkVeriDisaAktar` | F1 | `reAuthToken, gerekce?` | `durum, hukukiSaklama / signedUrl` | Kişinin kendisi |
+| `profilGetir` / `profilGuncelle` | F1 | `—` / `adi, birincilIletisim?` | `uid, kisiId, adi, birincilIletisim, eposta` (`kullanicilar.ana_tanimlayici`) | `oturum` |
+| `kararOlustur` / `duyuruOlustur` / `belgeOlustur` *(+ `*Listele`)* | F1 | `yapiId, payload` | `id` / `items[]` | `yonetici`, `orgYon.` |
+| `talepOlustur` / `talepDurumGuncelle` / `taleplerListele` | F1 | `yapiId, baslik, aciklama, kategori?, oncelik?, bolumId?` / `talepId, durum, yanitMetni?, mazeretNotu?` | `talepId, durum` / `items[]` | `malik`/`kiraci`/`sakin`/`yonetici` |
+| `denetimKayitlariListele` | F1 | `yapiId` | `items[]` (maskeli `yeni_ozet`) | `yonetici`, `orgYon.` |
+| `yasalRaporOlustur` / `raporGecmisiListele` | F1 | `yapiId, raporTipi ('kmkIsletmeDefteri'\|'bolumEkstresi'\|'donemOzeti')` / `yapiId` | `yapiAdi, vergiNo, dogrulamaKodu, ozet, csv` *(anlık üretim; istemcide `YasalPdfService` ile `%PDF` + QR, `TL`)* / `items[]` | `yonetici`, `orgYon.` |
+| `kvkkVeriDisaAktar` / `kvkkVeriSilmeIsle` / `kvkkTalepleriListele` | F1 | `—` (`24 sa` rate-limit) / `gerekce?` | `talepId, veri` / `durum, hukukiSaklama` | Kişinin kendisi |
+| `donemKapatVeArsivle` | F1.1 | `yapiId, uyariOnayMi?` | `ok, uyariVar, eskiDonemId, yeniProjeId, yeniDonemBaslangici, yeniDonemBitisi` | `yonetici`, `orgYon.` |
 | `cuzdanTransferOlustur` / `fonTransferiOlustur` | F2 | `idempotencyKey, yapiId, kaynak, hedef, tutarKurus, kararId?` | `transferId` | `yonetici`, `orgYon.` |
 | `periyodikSablonKaydet` / `periyodikEkUret` | F2 | `sablon payload / sablonId, donemAnahtari, bolumId` | `id / tahakkukId` | `yonetici`, `orgYon.` |
 | `avansMahsupUygula` / `avansIadeEt` | F2 | `idempotencyKey, avansBakiyeId, tutarKurus, ...` | `hareketId, tahsilatId?` | `yonetici`, `orgYon.` |
@@ -85,10 +88,16 @@ Her mutasyon RPC'si transaction başında `INSERT INTO idempotency_keys (idempot
 | `icTahakkukTahsilatBaslat` | F3 | `idempotencyKey, tahakkukId, kaynakCuzdanId, tutarKurus` | `onayTalepId, durum` | `yonetici` (alt `blok` / `topluYapi` fallback) / `orgYon.` |
 | `onboardingIceAktar` | F3 | `idempotencyKey, yapiId, satirlar[], dryRun` | `hatalar[], ozet` | `yonetici`, `orgYon.` |
 | `sayacOkumaDagit` / `sayacOzetGetir` | F4 | `idempotencyKey, dagitimId / yapiId` | `topluIslemId / toplamTuketim` | `yonetici` / `denetci`/`temsilci` |
-| `genelKurulOlustur` / `genelKurulOzetGetir` / `anketOlustur` / `anketOyVer` | F4 | `payload / anketId, bolumId, secenekIndex` | `id / anonim ozet / oyId` | `yonetici` / `denetci`/`temsilci` / `malik` |
-| `guvenlikKaydiOlustur` / `plakaSorgula` / `rezervasyonOlustur` / `rezervasyonKararVer` | F4 | `payload / plaka / baslangic, bitis` | `kayitId / max 5 maskeli / rezId` | `personel` (`guvenlik`/`danisma`), `yonetici`, `malik`/`kiraci`/`sakin` |
+| `genelKurulOlustur` / `genelKurulOzetGetir` / `anketOlustur` / `anketlerListele` / `anketOyVer` | F4 | `payload / anketId, bolumId, secenekIndex` | `id / anonim ozet / oyId` | `yonetici` / `denetci`/`temsilci` / `malik` |
+| `guvenlikKaydiOlustur` / `guvenlikKayitlariListele` / `plakaSorgula` / `rezervasyonOlustur` / `rezervasyonlarListele` / `rezervasyonKararVer` | F4 | `payload / plaka / baslangic, bitis` | `kayitId / max 5 maskeli / rezId` | `personel` (`guvenlik`/`danisma`), `yonetici`, `malik`/`kiraci`/`sakin` |
+| `cihazKaydet` / `tumCihazlardanCikisYap` / `odemeNiyetiDurumKontrolCron` | F1–F2 | `cihazId, fcmToken, platform` / `—` / `—` | `ok, silinenCihazSayisi / zamanAsimiAdet` | `oturum` / `service_role` |
+| `yapiPosYapilandir` / `sanalPosOdemeBaslat` *(simülasyon UI destekli)* / `smsKontorYukle` *(simülasyon UI destekli)* | F2 | `yapiId, mod / tutarKurus, taksit / organizasyonId, adet` | `durum / niyetId / kalanKontor` | `yonetici` / `orgYon.` |
 | `smsKontorYukle` / `abonelikUzat` / `abonelikYenilemeTalepEt` / `kullaniciDurumGuncelle` / `mutabakatCozulduIsaretle` / `tahsilatManuelMutabakatOnayla` | F2–F4 | `idempotencyKey, payload` | `guncelBakiye / durum / denetimId` | `sistemYon.` / `orgYon.` |
-| `kisiOzetGetir` | F1 | `yapiId, arama?, cursor?` | `items[]` (eski yönetici için maskeli) | `eski yön.`, `yonetici`, `orgYon.` |
+| `kisiOzetGetir` / `kisiDetayGetir` | F1 | `yapiId?` *(boşsa yetkili tüm yapı/bloklar birleşik)*, `arama?, cursor?` / `kisiId, yapiId?` | `items[]` (eski yönetici için maskeli) / `kisi, roller[], duzenleyebilirMi` | `eski yön.`, `yonetici`, `orgYon.` |
+| `yapiGorevliEkle` | F1 | `yapiId, adi, rolTipi ('yonetici'\|'denetci'\|'temsilci'\|'personel'\|'tedarikci'\|'avukat'), gorevAlani?, birincilIletisim?, tckn?` | `kisiId, rolId` | `yonetici`, `orgYon.` |
+| `bolumSakinEkle` / `bolumSakinleriListele` | F1 | `yapiId, bolumId, adi, rolTipi ('malik'\|'kiraci'\|'sakin'), birincilIletisim?, tckn?` | `kisiId, rolId / items[]` | `yonetici`, `orgYon.` |
+| `yapilarListele` / `altBloklarListele` / `bolumlerListele` | F1 | `yapiId?` | `items[]` (`altBloklarListele` içinde `harici_yonetim_mi` dahil), `nextCursor, hasMore` | `yetkili oturum` |
+| `finansOzetGetir` | F1 | `yapiId` | `kasaBankaToplamKurus, cuzdanlar[] (genel hariç), tahakkuklar[], tahsilatlar[]` | `yonetici`, `orgYon.` |
 | `yapiAyarlariGuncelle` / `rolSenkronizeEt` | F1 | `yapiId, ayarlar / rol payload` | `ok` | `yonetici`, `orgYon.` |
 
 ---

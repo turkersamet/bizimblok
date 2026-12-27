@@ -23,22 +23,22 @@ class AppNavItem {
   final bool advanced;
 }
 
-/// Mobile-first responsive uygulama kabuğu (`docs/06-ui-screens-ux.md` §2):
-/// - `< 600 px` (Mobil): Alt `NavigationBar` (en fazla `5` sekme)
-/// - `600–1024 px` (Tablet): Sol `NavigationRail`
-/// - `> 1024 px` (Geniş Web/Masaüstü): Katlanabilir kenar menü (`NavigationDrawer` stili)
+/// Mobile-first kalıcı sol navigasyon kabuğu:
+/// - `< 600 px` (Dar / Mobil): Daraltılmış sol ikon rayı (`NavigationRail`, `minWidth: 52`, tooltip)
+/// - `600–1024 px` (Tablet): Etiketli sol `NavigationRail`
+/// - `> 1024 px` (Geniş Web/Masaüstü): Katlanabilir sol kenar menü (`248 / 76 px`)
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
-    required this.title,
     required this.items,
     required this.selectedIndex,
     required this.onSelect,
     required this.body,
+    this.title,
     this.actions,
   });
 
-  final String title;
+  final String? title;
   final List<AppNavItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
@@ -58,53 +58,38 @@ class _AppShellState extends State<AppShell> {
     final isMobile = width < AppBreakpoints.mobileMax;
     final isTablet =
         width >= AppBreakpoints.mobileMax && width <= AppBreakpoints.tabletMax;
-
-    // Mobilde en fazla 5 sekme kuralı
-    final mobileItems = widget.items.take(5).toList(growable: false);
-    final safeMobileIndex = widget.selectedIndex.clamp(
+    final safeIndex = widget.selectedIndex.clamp(
       0,
-      mobileItems.isEmpty ? 0 : mobileItems.length - 1,
+      widget.items.isEmpty ? 0 : widget.items.length - 1,
     );
 
-    if (isMobile) {
+    if (isMobile || isTablet) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.title), actions: widget.actions),
-        body: SafeArea(child: widget.body),
-        bottomNavigationBar: mobileItems.length < 2
-            ? null
-            : NavigationBar(
-                selectedIndex: safeMobileIndex,
-                onDestinationSelected: widget.onSelect,
-                destinations: [
-                  for (final item in mobileItems)
-                    NavigationDestination(
-                      icon: Icon(item.icon),
-                      selectedIcon: Icon(item.selectedIcon),
-                      label: item.label,
-                    ),
-                ],
-              ),
-      );
-    }
-
-    if (isTablet) {
-      return Scaffold(
-        appBar: AppBar(title: Text(widget.title), actions: widget.actions),
+        appBar: widget.title != null
+            ? AppBar(title: Text(widget.title!), actions: widget.actions)
+            : null,
         body: SafeArea(
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               NavigationRail(
-                selectedIndex: widget.selectedIndex.clamp(
-                  0,
-                  widget.items.isEmpty ? 0 : widget.items.length - 1,
-                ),
+                minWidth: isMobile ? 52 : 76,
+                selectedIndex: safeIndex,
                 onDestinationSelected: widget.onSelect,
-                labelType: NavigationRailLabelType.all,
+                labelType: isMobile
+                    ? NavigationRailLabelType.none
+                    : NavigationRailLabelType.all,
                 destinations: [
                   for (final item in widget.items)
                     NavigationRailDestination(
-                      icon: Icon(item.icon),
-                      selectedIcon: Icon(item.selectedIcon),
+                      icon: Tooltip(
+                        message: item.label,
+                        child: Icon(item.icon),
+                      ),
+                      selectedIcon: Tooltip(
+                        message: item.label,
+                        child: Icon(item.selectedIcon),
+                      ),
                       label: Text(item.label),
                     ),
                 ],
@@ -117,27 +102,36 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    // Geniş Web / Masaüstü (> 1024 px): Katlanabilir kenar menü
+    // Geniş Web / Masaüstü (> 1024 px): Katlanabilir sol kenar menü
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: _sidebarCollapsed ? 'Menüyü Genişlet' : 'Menüyü Daralt',
-          icon: Icon(_sidebarCollapsed ? Icons.menu_open : Icons.menu),
-          onPressed: () {
-            setState(() => _sidebarCollapsed = !_sidebarCollapsed);
-          },
-        ),
-        title: Text(widget.title),
-        actions: widget.actions,
-      ),
+      appBar: widget.title != null
+          ? AppBar(
+              leading: IconButton(
+                tooltip: _sidebarCollapsed
+                    ? 'Menüyü Genişlet'
+                    : 'Menüyü Daralt',
+                icon: Icon(_sidebarCollapsed ? Icons.menu_open : Icons.menu),
+                onPressed: () {
+                  setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+                },
+              ),
+              title: Text(widget.title!),
+              actions: widget.actions,
+            )
+          : null,
       body: SafeArea(
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _CollapsibleSidebar(
               items: widget.items,
-              selectedIndex: widget.selectedIndex,
+              selectedIndex: safeIndex,
               collapsed: _sidebarCollapsed,
               onSelect: widget.onSelect,
+              showToggleButton: widget.title == null,
+              onToggleCollapse: () {
+                setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+              },
             ),
             const VerticalDivider(width: 1),
             Expanded(child: widget.body),
@@ -154,38 +148,66 @@ class _CollapsibleSidebar extends StatelessWidget {
     required this.selectedIndex,
     required this.collapsed,
     required this.onSelect,
+    this.showToggleButton = false,
+    this.onToggleCollapse,
   });
 
   final List<AppNavItem> items;
   final int selectedIndex;
   final bool collapsed;
   final ValueChanged<int> onSelect;
+  final bool showToggleButton;
+  final VoidCallback? onToggleCollapse;
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final scheme = Theme.of(context).colorScheme;
-    final primaryWidth = collapsed ? 76.0 : 248.0;
+    final primaryWidth = collapsed ? 76.0 : 240.0;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       width: primaryWidth,
       color: c.cardSurface,
-      child: ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.sm,
-        ),
+      child: Column(
         children: [
-          for (var i = 0; i < items.length; i++)
-            _SidebarTile(
-              item: items[i],
-              selected: i == selectedIndex,
-              collapsed: collapsed,
-              primaryColor: scheme.primary,
-              onTap: () => onSelect(i),
+          if (showToggleButton) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.xs,
+                0,
+              ),
+              child: Align(
+                alignment: collapsed ? Alignment.center : Alignment.centerRight,
+                child: IconButton(
+                  tooltip: collapsed ? 'Menüyü Genişlet' : 'Menüyü Daralt',
+                  icon: Icon(collapsed ? Icons.menu_open : Icons.menu),
+                  onPressed: onToggleCollapse,
+                ),
+              ),
             ),
+          ],
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.sm,
+              ),
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  _SidebarTile(
+                    item: items[i],
+                    selected: i == selectedIndex,
+                    collapsed: collapsed,
+                    primaryColor: scheme.primary,
+                    onTap: () => onSelect(i),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -234,10 +256,13 @@ class _SidebarTile extends StatelessWidget {
                     ? MainAxisAlignment.center
                     : MainAxisAlignment.start,
                 children: [
-                  Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    color: fg,
-                    size: 22,
+                  Tooltip(
+                    message: item.label,
+                    child: Icon(
+                      selected ? item.selectedIcon : item.icon,
+                      color: fg,
+                      size: 22,
+                    ),
                   ),
                   if (!collapsed) ...[
                     const SizedBox(width: AppSpacing.sm),

@@ -13,17 +13,17 @@ flowchart LR
 
 ---
 
-## Aşama 0 — Ortam, İskelet & Design System
+## Aşama 0 — Ortam, İskelet & Design System ✅ *(Tamamlandı — `staging`/`prod` ve AB bölgesi Faz 1.7 öncesi)*
 
 1. **Ortam & Altyapı Kurulumu (`dev` / `staging` / `prod`)**
-   - Ayrı Supabase (`PostgreSQL >= 15`, `pg_cron`, `btree_gist`, Supavisor `transaction` pooling) ve Firebase projeleri (aynı AB bölgesi: `eu-central-1` / `europe-west3`).
-   - Env/Secret ayrımı: istemci (`APP_ENV`, `MIN_SUPPORTED_VERSION`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_REGION`, `SENTRY_DSN`) ve Supabase Vault (`SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`, `CRON_TARGET_BASE_URL`, `CRON_INTERNAL_SECRET`, sağlayıcı config'leri).
-   - CI temeli: `gitleaks`, dependency audit, lint, formatter.
+   - [x] `dev` Supabase (`cdyedygmrvjwonqojald`, `PostgreSQL >= 15`, `pg_cron`, `btree_gist`) ve Firebase (`bizimblok-37cc5`) projeleri bağlı; yerel Docker + `supabase` + `gitleaks` kurulu. *(`staging`/`prod` ve AB bölgesi eşleştirmesi Faz 1.7 öncesi tamamlanacak.)*
+   - [x] Env/Secret şablon ayrımı: istemci (`APP_ENV`, `MIN_SUPPORTED_VERSION`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_REGION`, `SENTRY_DSN`) ve Supabase Vault (`supabase/.env.vault.example`).
+   - [x] CI temeli: `gitleaks`, dependency audit, lint, formatter (`.github/workflows/ci.yml`, `.gitleaks.toml`).
 2. **Design System & Çekirdek Yardımcılar ([06-ui-screens-ux.md](./06-ui-screens-ux.md))**
-   - `AppColors` (açık/koyu mod, WCAG AA ≥ 4.5:1), `AppTheme` (Material 3), `Outfit` tipografi skalası (`tabular-nums`), `4 px` spacing, radius (`14/12/999 px`) ve buton hiyerarşisi.
-   - Ortak yardımcı fonksiyonlar: `formatKurusTL` (`1.250,50 ₺`), `BigInt` aritmetik, `gunFarkiIstanbul` (`Europe/Istanbul`), Türkçe arama normalizasyonu (paylaşılan test vektörüyle), plaka normalizasyonu, TCKN/Vergi No/IBAN `MOD-97` doğrulayıcıları.
-   - Ortak UI kabuğu: `loading` (skeleton), `empty`, `error` (+ `Yeniden Dene`), `partialSuccess`, responsive navigasyon (`<600` alt bar, `600–1024` `NavigationRail`, `>1024` katlanabilir kenar menü) ve `go_router` temel route/guard yapısı.
-   - Standart `/v1/` API istemci zarfı (`X-App-Version` → `426 GUNCELLEME_GEREKLI` handling, `idempotencyKey` üretimi, hata kodu → Türkçe mesaj eşlemesi).
+   - [x] `AppColors` (açık/koyu mod, WCAG AA ≥ 4.5:1 testli), `AppTheme` (Material 3), `Outfit` tipografi (`assets/fonts/`, `tabular-nums`), `4 px` spacing, radius (`14/12/999 px`) ve buton hiyerarşisi.
+   - [x] Ortak yardımcı fonksiyonlar: `formatKurusTL` (`1.250,50 ₺`), `BigInt` aritmetik, `gunFarkiIstanbul` (`Europe/Istanbul`), Türkçe arama normalizasyonu (paylaşılan test vektörüyle), plaka normalizasyonu, TCKN/Vergi No/IBAN `MOD-97` doğrulayıcıları.
+   - [x] Ortak UI kabuğu: `loading` (skeleton), `empty`, `error` (+ `Yeniden Dene`), `partialSuccess`, responsive navigasyon (`<600` alt bar, `600–1024` `NavigationRail`, `>1024` katlanabilir kenar menü) ve `go_router` (`refreshListenable` + guard).
+   - [x] Standart `/v1/` API istemci zarfı (`X-App-Version` → `426 GUNCELLEME_GEREKLI` handling, `idempotencyKey` üretimi, hata kodu → Türkçe mesaj eşlemesi).
 
 ---
 
@@ -31,115 +31,116 @@ flowchart LR
 
 > **Hedef:** İlk canlıya çıkış, temel aidat & kasa yönetimi, dekontlu ödeme bildirimi ve yasal çıktılar. (`faz2OtomasyonAktif = false`, `faz3HukukKurumsalAktif = false`.)
 
-### 1.1 Veritabanı Çekirdeği & Güvenlik (`supabase/migrations/0001_core_schema.sql`)
-- Bağımlılık sırasına göre çekirdek tablolar: `organizasyonlar` → `sistem_ayarlar` → `sistem_yoneticileri` → `kisiler` → `kisi_ibanlari` → `kisi_hassas_veriler` → `iletisimler` → `kisi_tanimlayicilar` → `kullanicilar` → `kullanici_cihazlari` → `yapilar` → `bolumler` → `gecmis_sakinler` → `kisi_davetler` (`yapi_id` dahil) → `kisi_roller` → `yapi_yetkileri` → `organizasyon_yetkileri` → `kisi_birlestirme_log` → `isletme_projeleri` → `butceler` → `alt_butceler` → `eski_butceler` → `cuzdanlar` → `periyodik_tahakkuk_sablonlari` → `davalar` → `kararlar` → `duyurular` → `belgeler` → `talepler` (`kategori`, `yanit_metni`, `yanit_tarihi`, `'yanitlandi'`) → `tahakkuklar` → `tahsilatlar` → `faiz_indirimleri` → `odeme_bildirimleri` → `bildirim_kuyrugu` → `rapor_isleri` → `denetim_kayitlari` → `idempotency_keys` → `kvkk_talepleri` → `cron_calisma_log`.
-- JWT köprü ve yardımcı fonksiyonlar: `app_auth_uid()`, `app_kisi_id()`, `app_is_sistem_yoneticisi()`, `app_is_yapi_yonetici_aktif()`, `app_is_yapi_yonetici_donem()`, `app_is_yapi_yonetici_herhangi()`, `app_is_yapi_yonetici_veya_ust_yapi()`.
-- Trigger & güvenlik: `prevent_delete`, `prevent_update`, `prevent_mahsup_tahsilat_update`, `prevent_tahsilat_immutable_update`, `prevent_tahakkuk_immutable_update`, `mask_sensitive_fields(jsonb)` ve `sistem_ayarlar` Faz 1 seed'i.
-- Tüm çekirdek tablolarda `ENABLE ROW LEVEL SECURITY` + `SELECT` politikaları (istemci yazma kapalı).
-- **Test:** `pgTAP` ile append-only, doğrudan yazma reddi, `kisi_ibanlari`/`kisi_hassas_veriler` izolasyonu, `mask_sensitive_fields` ve `CHECK` kısıtlarını doğrula.
+### 1.1 Veritabanı Çekirdeği & Güvenlik (`supabase/migrations/0001_core_schema.sql`) ✅ *(Tamamlandı — Yerel + Bulut `dev`)*
+- [x] Bağımlılık sırasına göre 39 çekirdek tablo + `0001`–`0004` migration'ları bulut Supabase `dev`'e push edildi.
+- [x] JWT köprü ve yardımcı fonksiyonlar (`SECURITY DEFINER SET search_path = public`): `app_auth_uid()`, `app_kisi_id()`, `app_is_sistem_yoneticisi()`, `app_is_yapi_yonetici_aktif()`, `app_is_yapi_yonetici_donem()`, `app_is_yapi_yonetici_herhangi()`, `app_is_yapi_yonetici_veya_ust_yapi()`, `app_is_alt_blok_temsilci()`.
+- [x] Trigger & güvenlik: `prevent_delete`, `prevent_update`, `prevent_mahsup_tahsilat_update`, `prevent_tahsilat_immutable_update`, `prevent_tahakkuk_immutable_update` (`COALESCE` NULL-safe fix), `mask_sensitive_fields(jsonb)` ve `sistem_ayarlar` Faz 1 seed'i.
+- [x] Tüm 39 çekirdek tabloda `ENABLE ROW LEVEL SECURITY` + `SELECT` politikaları (istemci yazma kapalı).
+- [x] **Test:** `pgTAP` ile append-only, doğrudan yazma reddi, `kisi_ibanlari`/`kisi_hassas_veriler` izolasyonu, `mask_sensitive_fields` ve `CHECK` kısıtları doğrulandı (`43/43 PASS`).
 
-### 1.2 Auth, Davet & 5 Dakikalık Hızlı Kurulum
-- **Backend:** Firebase Auth (Telefon OTP, E-posta/Şifre, Google/Apple, MFA/TOTP), Custom Claim `kisiId`, `claimRefreshRequired` hydration, `App Check`, CORS, rate-limit, `hizliKurulumTamamla`.
-- **Ekranlar:** `/giris`, `/kayit`, `/sifre-sifirla`, `/baslangic`, `/davet-sahiplen` (`#code=` fragment + `history.replaceState`), `/yapilar`, `/yapilar/yeni`, `/yapi/:id/kurulum`, `/hata/403`, `/hata/404`, `/bakim`, `/guncelleme-gerekli`.
-- **Çıktı:** Yeni kullanıcı giriş yapıp 5 dakikada yapısını, 1 yıllık eşit dağıtımlı `IsletmeProjesi`, `genel` + 1 `banka` cüzdanı ve aidat şablonunu oluşturabilir.
+### 1.2 Auth, Davet & 5 Dakikalık Hızlı Kurulum ✅ *(Canlı Auth & RPC Tamamlandı — Google/Apple/MFA/App Check sonra)*
+- [x] **Backend:** Firebase Auth (E-posta/Şifre, Telefon OTP + `TR` bölge ayarı), `authStateChanges` oturum kalıcılığı, `jose` RS256 JWKS doğrulamalı tek girişli `rpc` Edge Function (`/functions/v1/rpc/{rpcAdi}` canlıda), `hizliKurulumTamamla` (`0002_hizli_kurulum.sql`).
+- [x] **Ekranlar:** `/giris`, `/kayit`, `/sifre-sifirla`, `/baslangic`, `/davet-sahiplen` (`#code=` fragment), `/yapilar`, `/yapilar/yeni`, `/yapi/:id/kurulum`, `/hata/403`, `/hata/404`, `/bakim`, `/guncelleme-gerekli`.
+- [x] **Çıktı:** Kullanıcı canlı giriş yapıp 5 dakikada yapısını, 1 yıllık eşit dağıtımlı `IsletmeProjesi`, `genel` + 1 `banka`/`nakit` cüzdanı ve aidat şablonunu gerçek Supabase veritabanında oluşturabiliyor.
 
-### 1.3 Yapı, Bölüm, Kişi, İletişim & Davet
-- **Backend:** `yapiOlustur`, `bolumOlustur`, `blokOlustur`, `kisiOlustur`, `kisiGuncelle`, `iletisimGuncelle`, `kisiOzetGetir` (eski yönetici maskeli), `davetOlustur`, `davetDogrulaVeSahiplen`, `kisiBirlestir` (internal), `rolSenkronizeEt`, `yapiAyarlariGuncelle`.
-- **Ekranlar & Widget'lar:** `YapiKarti`, `BolumKarti`, `KisiKarti`, `/yapi/:id`, `/yapi/:id/bolum/:bolumId`, `/yapi/:id/davetler`, `/yapi/:id/ayarlar`, `/kisiler`, `/kisi/:kisiId`.
+### 1.3 Yapı, Bölüm, Kişi, İletişim & Davet ✅ *(Tamamlandı — `0003`–`0009` canlıda; `kisiBirlestir`/`rolSenkronizeEt` sonra)*
+- [x] **Backend:** `yapiOlustur`, `bolumOlustur`, `bolumSakinEkle`, `bolumSakinleriListele` (`0004`), `yapiGorevliEkle` (`0009`: `temsilci`/`denetci`/`yonetici`/`personel`/`tedarikci`/`avukat`), `kisiOlustur`, `kisiOzetGetir` (eski yönetici maskeli; `yapiId` boşsa tüm yetkili yapıların birleşimi), `davetOlustur`, `davetDogrulaVeSahiplen`, `yapiAyarlariGuncelle`, `yapilarListele`, `altBloklarListele` (`harici_yonetim_mi` + `0007` RLS sıkılaştırması), `bolumlerListele`.
+- [x] **Ekranlar & Widget'lar:** `YapiKarti` (`Harici Yönetim` rozeti dahil), `BolumKarti`, `KisiKarti` (`0505 555 44 55` formatı), `/yapi/:id` (canlı + hiyerarşik başlık + `Temsilci/Denetçi/Görevli Ekle`), `/yapi/:id/bolum/:bolumId` (canlı + `Sakin Ekle` alt sheet/FAB + `+90 ` önek), `/yapi/:id/davetler`, `/yapi/:id/ayarlar`, `/kisiler` (tüm yapılar veya seçili yapı), `/kisi/:kisiId`.
 
-### 1.4 Tekil İşletme Projesi, Cüzdan & Çekirdek Finans
-- **Backend:** `isletmeProjesiKaydet`, `isletmeProjesiKesinlestir`, `butceGuncelle`, `cuzdanOlustur`, `cuzdanGuncelle`, `acilisDevriOlustur`, `tahakkukOlustur`, `topluBorclandirmaOlustur` (`Largest Remainder`, `LIMIT 500` chunk), `giderKaydetVeOde`, `gelirKaydetVeTahsilEt`, `tahsilatOlustur` (Faz 1: `tutarKurus > guncelBakiyeKurus` → `422 AVANS_DEVRE_DISI`), `tersKayitOlustur`, `topluTersKayitOlustur`.
-- **Ekranlar & Dialoglar:** `TahakkukKarti`, `TahsilatKarti`, `CuzdanKarti`, `/yapi/:id/finans`, `/yapi/:id/tahakkuklar/:id`, `/yapi/:id/tahsilatlar`, `/yapi/:id/tahsilatlar/:id`, `/yapi/:id/butce`, `/yapi/:id/beklenen`, `/yapi/:id/gecikmis-gelirler`, `/yapi/:id/gecikmis-giderler`, `/yapi/:id/cuzdanlar*`, `/yapi/:id/isletme-projeleri*`, canlı önizleme & tek `"Düzelt / Geri Al"` aksiyonu.
-- **Sade UX:** Türkçe etiket sözlüğü, `genel_*` cüzdanları UI/raporda gizli, `faz2OtomasyonAktif == false` iken faiz/avans alanları formlarda gizli, `"Kaydet (Kararsız)"` + `"Karar Bağla"`.
+### 1.4 Tekil İşletme Projesi, Cüzdan & Çekirdek Finans ✅ *(Temel Canlı Akış Tamamlandı — `0008_finans_cekirdegi.sql`)*
+- [x] **Backend:** `cuzdanOlustur`, `tahakkukOlustur`, `giderKaydetVeOde`, `gelirKaydetVeTahsilEt`, `tahsilatOlustur` (Faz 1: `tutarKurus > guncelBakiyeKurus` → `422 AVANS_DEVRE_DISI`), `tersKayitOlustur`, `finansOzetGetir` (`genel` cüzdanları gizli). *(Toplu borçlandırma & işletme projesi düzenleme formları Faz 1.5+ ile genişletilecek.)*
+- [x] **Ekranlar & Dialoglar:** `TahakkukKarti`, `TahsilatKarti`, `CuzdanKarti`, `/yapi/:id/finans` (**Kasadaki Gerçek Para**, tek akış **"Gider Kaydet ve Öde"** / **"Gelir Kaydet ve Tahsil Et"**, tek **"Düzelt / Geri Al"** ters kayıt dialogu).
+- [x] **Sade UX:** Türkçe etiket sözlüğü, `genel_*` cüzdanları UI/raporda gizli, `faz2OtomasyonAktif == false` iken faiz/avans alanları formlarda gizli; Flutter testleri yeşil (`2.0x` yazı ölçeğinde sıfır taşma).
 
-### 1.5 Sakin Portalı, Dekontlu Ödeme & WhatsApp Hatırlatma
-- **Backend:** `odemeBildirimiOlustur` (yalnızca tutar + dekont; cüzdan/borç dağılımı sunucuda), `odemeBildirimiOnayla`, Firebase Storage yükleme + magic-byte doğrulaması + `15 dk` signed URL.
-- **Ekranlar:** `/sakin/bakiye` (tek net tutar + açılır *"Detayı Göster"*), `/sakin/odeme` (dekont sekmesi), `/yapi/:id/odeme-bildirimleri`, `OdemeBildirimiKarti`, `OdemeBildirimiIncelemeDialog`, WhatsApp paylaşım metni (`wa.me`).
+### 1.5 Sakin Portalı, Dekontlu Ödeme & WhatsApp Hatırlatma ✅ *(Tamamlandı — `0010_odeme_bildirimleri.sql` & Firebase Storage)*
+- [x] **Backend:** `odemeBildirimiOlustur` (yalnızca tutar + dekont yolu; cüzdan/borç dağılımı sunucuda + magic-byte doğrulama), `odemeBildirimiOnayla`, `odemeBildirimleriListele`, `dekontUrlGetir` (ilk 16 bayt `PDF/PNG/JPEG/WEBP` kontrolü + `15 dk` GCS V4 signed URL; `FIREBASE_SERVICE_ACCOUNT_JSON` secret'ı tanımlı). *(Firebase Console'da `storage.rules` yayını doğrulanmalıdır.)*
+- [x] **Ekranlar & Servisler:** `DekontValidator`/`DekontUploadService` (`file_picker` + `firebase_storage`, max `5 MB`), `storage.rules` (doğrudan okuma kapalı), `/sakin/bakiye`, `/yapi/:id/odeme-bildirimleri` (dekont yükleme + `"Dekontu Gör"`), `OdemeBildirimiKarti`, WhatsApp paylaşım metni (`wa.me`); Flutter testleri yeşil (`2.0x` yazı ölçeğinde sıfır taşma).
 
-### 1.6 Operasyon, Yasal Çıktılar, Denetim & KVKK Temel
-- **Backend:** `kararOlustur`, `duyuruOlustur`, `belgeOlustur`, `talepOlustur`, `talepDurumGuncelle`, `yasalRaporOlustur` (`kmkIsletmeDefteri`, `bolumEkstresi`, `donemOzeti`; `>500 satır` asenkron `rapor_isleri`), `bildirimOkunduIsaretle`, `cihazKaydet`, `tumCihazlardanCikisYap`, `kvkkVeriSilmeIsle`, `kvkkVeriDisaAktar`.
-- **Ekranlar:** `/yapi/:id/talepler*`, `/yapi/:id/kararlar*`, `/yapi/:id/duyurular*`, `/yapi/:id/belgeler`, `/yapi/:id/raporlar`, `/yapi/:id/raporlar/asenkron`, `/yapi/:id/denetim-kayitlari`, `/yapi/:id/kvkk`, `/yapi/:id/bildirimler` (sade özet), `/sakin/talepler`, `/sakin/duyurular`, `/sakin/kararlar`, `/sakin/belgeler`, `/hesap/profil`, `/hesap/ibanlar`, `/hesap/guvenlik`, `/hesap/kvkk-silme`, `/hesap/kvkk-disa-aktar`, `/bildirimler`, `/yasal/*`, `/destek`.
+### 1.6 Operasyon, Yasal Çıktılar, Denetim & KVKK Temel ✅ *(Tamamlandı — `0013`, `0014`, `0034`, `0035`)*
+- [x] **Backend (`0013`–`0014`, `0034`–`0035` + `rpc`):** `profilGetir`, `profilGuncelle`, `kararOlustur`/`kararlarListele`, `duyuruOlustur`/`duyurularListele`, `belgeOlustur`/`belgelerListele`, `talepOlustur`/`talepDurumGuncelle`/`taleplerListele`, `denetimKayitlariListele`, `yasalRaporOlustur` (`kmkIsletmeDefteri`, `bolumEkstresi`, `donemOzeti`; Formula Injection korumalı CSV + `dogrulamaKodu`), `asenkronRaporTalepEt`, `raporIsleriIsleCron`, `cihazKaydet`, `tumCihazlardanCikisYap`, `kvkkVeriDisaAktar` (`24 sa` rate-limit), `kvkkVeriSilmeIsle` (hukuki saklama kontrolü), `kvkkTalepleriListele`.
+- [x] **Ekranlar:** `/hesap/profil` (`Destek & Yardım` bağlantısı dahil), `/hesap/guvenlik`, `/hesap/kvkk`, `/destek`, `/yasal/:sayfa` (`YasalMetinPage`), `/yapi/:id/operasyon`, `/yapi/:id/denetim-kayitlari`, `/yapi/:id/raporlar` (**`Asenkron Kuyruğa Al (>500 satır)`** + **`Kuyruğu İşle`**).
 
-### 1.7 Faz 1 Kabul & Çıkış Kapısı
-- `pgTAP`, `BigInt` taşma, `Largest Remainder`, paralel `FOR UPDATE` + çift `idempotencyKey`, `mask_sensitive_fields`, `textScaleFactor: 2.0`, WCAG AA ve `5 dakikalık` smoke test yeşil.
-- Canlıda `faz2OtomasyonAktif = false` iken faiz/avans kapalı; `kmkIsletmeDefteri` ve `bolumEkstresi` PDF/Excel çıktıları standart şablonda (vergi no, `Europe/Istanbul` tarih, sayfa `X / Y`, QR/doğrulama kodu).
+### 1.7 Faz 1 Kabul & Çıkış Kapısı 🚧 *(Otomasyon, Güvenlik & PDF/QR Kapıları Yeşil — Yerel `pgTAP` & AB `staging`/`prod` bekliyor)*
+- [x] `gitleaks git .` (`no leaks found`), `dart format --set-exit-if-changed`, `flutter analyze --fatal-infos` (`0` bulgu), `flutter test` (`47/47` yeşil: `BigInt`, `Largest Remainder`, `DekontValidator`, `YasalPdfService` `%PDF` + `Outfit` + `İcra Emri PDF` + QR, `SayacCsvParser`, `textScaleFactor: 2.0`, WCAG AA).
+- [x] `sistem_ayarlar` seed doğrulandı (`faz2OtomasyonAktif`, `faz3HukukKurumsalAktif`, `sayacAktif`, `genelKurulAktif` → `false`) ve `kmkIsletmeDefteri` / `bolumEkstresi` / `donemOzeti` için standart şablonlu **ikili PDF + QR** (`Outfit` font, vergi no, `Europe/Istanbul` tarih, `Sayfa X / Y`, `dogrulamaKodu`) eklendi.
+- [ ] Yerel `supabase start` sonrası `supabase test db` (`0007_harici_blok_izolasyonu_test.sql` dahil) ve `staging`/`prod` AB bölgesi (`eu-central-1` / `europe-west3`) kurulumu.
 
 ---
 
-## Faz 1.1 — Temel Dönem Geçişi (`v1.0a.1` — İlk 12 Ay Dolmadan)
+## Faz 1.1 — Temel Dönem Geçişi (`v1.0a.1` — İlk 12 Ay Dolmadan) ✅ *(Canlı — `0015_faz1_1_donem_gecisi.sql`)*
 
-- **Kapsam:** Sade `donemKapatVeArsivle` (Geçici bütçe ve tam devir-teslim hariç): `1) butceler → eski_butceler` → `2) eski isletme_projeleri.aktif_mi = false` → `3) yeni proje aktif_mi = true` → `4) yeni butceler`.
-- **UX:** Uyarı yoksa tek ekran özet + onay; uyarı varsa tek kaydırılabilir sayfa (`Özet → Uyarı Onayı → Kapat`).
+- [x] **Kapsam:** Sade `donemKapatVeArsivle` (Geçici bütçe ve tam devir-teslim hariç): `1) butceler → eski_butceler` → `2) eski isletme_projeleri.aktif_mi = false` → `3) yeni 1 yıllık proje aktif_mi = true` → `4) butceler yeni dönem` → `5) denetim_kayitlari`.
+- [x] **UX:** `/yapi/:id/raporlar` üzerinde tek kart (`Dönemi Kapat ve Arşivle`); açık tahakkuk varsa uyarı onay dialogu açılır (`uyariOnayMi`).
 - **Kabul:** İlk dönem bitişinde `DONEM_KAPATILMADI` kilidinin kullanıcıları bloke etmeden temiz devir yapması.
 
 ---
 
 ## Faz 2 — Otomasyon & Online Tahsilat (`v1.0b`, `faz2OtomasyonAktif`)
 
-### 2.1 Periyodik Tahakkuk Motoru & Temel `pg_cron`
-- Tablolar: `periyodik_tahakkuk_sablonlari`, `periyodik_uretim_log`.
-- RPC & Cron: `periyodikSablonKaydet`, `periyodikEkUret`, `periyodikTahakkukUretCron` (`01:30 TRT`), `davetSureDolumCron` (saatlik), `idempotencyKeysTemizleCron` (`03:00 TRT`), `raporDosyaTemizleCron` (`03:30 TRT`), `retentionTemizleCron` (Pazar `04:00 TRT`).
-- Ekran: `/yapi/:id/periyodik-sablonlar`, `PeriyodikSablonDialog`.
+### 2.1 Periyodik Tahakkuk Motoru & Temel `pg_cron` ✅ *(Tamamlandı — `0016` & `0017` canlıda)*
+- [x] Tablolar: `periyodik_tahakkuk_sablonlari`, `periyodik_uretim_log` (RLS deny-all).
+- [x] RPC & Cron: `periyodikSablonKaydet`, `periyodikSablonlarListele`, `periyodikEkUret` (Largest Remainder + idempotent), `periyodikTahakkukUretCron` (`01:30 TRT`), `davetSureDolumCron` (saatlik), `idempotencyKeysTemizleCron` (`03:00 TRT`), `raporDosyaTemizleCron` (`03:30 TRT`), `retentionTemizleCron` (Pazar `04:00 TRT`).
+- [x] Ekran: `/yapi/:id/periyodik-sablonlar`.
 
-### 2.2 Gece Faiz, Temerrüt & Mutabakat Motoru
-- Tablolar: `mutabakat_uyarilari`.
-- Cron: `geceFaizHesaplaCron` (`00:00 TRT`, `HALF_UP` kümülatif, `LIMIT 500`, `gecikmeyeDustuMu`), `finansalMutabakatKontrolCron` (`00:45 TRT`, 5 değişmez kontrolü, `pg_advisory_lock`).
-- Ekran: `/sistem/mutabakat-uyarilari`, `/sistem/cron-log`.
+### 2.2 Gece Faiz, Temerrüt & Mutabakat Motoru ✅ *(Tamamlandı — Backend, Cron & UI)*
+- [x] Tablolar: `mutabakat_uyarilari` (RLS aktif).
+- [x] Cron & RPC: `app_gece_faiz_hesapla_cron` (`00:00 TRT`, `HALF_UP`, `LIMIT 500`, `faz2OtomasyonAktif` korumalı, `pg_advisory_lock`), `app_finansal_mutabakat_kontrol_cron` (`00:45 TRT`, `pg_advisory_lock`), `mutabakatUyarilariListele`, `cronLogListele`.
+- [x] Ekran: `/sistem/mutabakat-uyarilari`, `/sistem/cron-log` (`SistemIzlemePage`).
 
-### 2.3 Avans Havuzu & Cüzdan/Fon Transferleri
-- Tablolar: `avans_bakiyeleri`, `avans_hareketleri`, `cuzdan_transferleri`.
-- RPC: `avansMahsupUygula`, `avansIadeEt`, `cuzdanTransferOlustur`, `fonTransferiOlustur`.
-- Ekran: `/yapi/:id/avans-havuzu` ve transfer/avans dialogları.
+### 2.3 Avans Havuzu & Cüzdan/Fon Transferleri ✅ *(Tamamlandı — Backend & UI)*
+- [x] Tablolar: `avans_bakiyeleri`, `avans_hareketleri`, `cuzdan_transferleri` (RLS aktif).
+- [x] RPC: `cuzdanTransferOlustur` (`ORDER BY id FOR UPDATE` deadlock korumalı + idempotent), `avansMahsupUygula`, `avansIadeEt`, `avansBakiyeleriListele`, `cuzdanTransferleriListele`.
+- [x] Ekran: `/yapi/:id/avans-havuzu` (`AvansTransferPage`, sol menüde **`Transfer`**) ve transfer/iade dialogları.
 
-### 2.4 Banka Ekstresi İçe Aktarma & Akıllı Eşleştirme
-- Tablolar: `banka_hareketleri`, `banka_ekstre_sablonlari`.
-- RPC: `bankaEkstresiIceAktar` (dosya içi `gunIciSiraNo` hash, `UTF-8`/`Windows-1254` oto algılama, Formula Injection nötralizasyonu, 6 hazır Türk bankası şablonu), `bankaEslestirmeOnayla`, `bankaHareketiYokSay`.
-- Ekran: `/yapi/:id/banka-eslestirme` (`< 600px` accordion/satır-kart).
+### 2.4 Banka Ekstresi İçe Aktarma & Akıllı Eşleştirme ✅ *(Tamamlandı — Backend, UI & Test)*
+- [x] Tablolar: `banka_hareketleri` (`UNIQUE satir_hash`), `banka_ekstre_sablonlari` (6 hazır Türk bankası şablonu seed).
+- [x] RPC: `bankaEkstresiIceAktar` (idempotent + Formula Injection nötralizasyonu), `bankaEslestirmeOnayla`, `bankaHareketiYokSay`, `bankaHareketleriListele`, `bankaSablonlariListele`.
+- [x] Ekran & Test: `/yapi/:id/banka-eslestirme` (`BankaEslestirmePage`, sol menüde **`Banka`**) ve `faz2_4_banka_test.dart` (`2.0x` taşmasız).
 
-### 2.5 Sanal POS (6493) & İade / Chargeback
-- Tablolar: `odeme_niyetleri`, `odeme_iade_hareketleri`, `yapi_pos_yapilandirmalari`.
-- RPC & Webhook: `yapiPosYapilandir`, `sanalPosOdemeBaslat` (`ORDER BY id FOR UPDATE`, `409 AKTIF_ODEME_VAR`), `POST /v1/webhooks/sanal-pos/{saglayici}` (`HMAC-SHA256`, `±300 sn`, `beklenenCekimKurus` kontrolü, `sanal_pos_komisyonu`, `iade_borcu`), `odemeNiyetiDurumKontrolCron` (`*/5 dk`, `zamanAsimi → basarili` istisnası dahil), `malikKiraciGecikmisOzetGetir`, `malikKiraciBorcuOde`.
-- Ekran: `/yapi/:id/ayarlar/sanal-pos`, `/sakin/odeme` (sepet sekmesi), `/sakin/odeme/sonuc` (`3 sn` poll / `60 sn`), `/sistem/pos-onaylari`.
-- Test: Staging sandbox + **Safari (macOS/iOS WebView)** 3DS redirect dönüş testi.
+### 2.5 Sanal POS (6493) & İade / Chargeback 🚧 *(Altyapı & Ayar UI Canlı — Canlı Sağlayıcı Anahtarı Bekliyor)*
+- [x] Tablolar: `yapi_pos_yapilandirmalari`, `odeme_niyetleri`, `odeme_iade_hareketleri` (RLS aktif).
+- [x] RPC: `yapiPosGetir`, `yapiPosYapilandir` (`posConfigChange` audit), `sanalPosOdemeBaslat` (`AKTIF_ODEME_VAR` korumalı), `odemeNiyetleriListele`.
+- [x] Ekran: `/yapi/:id/ayarlar/sanal-pos` (`SanalPosAyarPage`, `YapiAyarlarPage` içinden erişilir).
+- [ ] Harici sağlayıcı aşaması: `POST /v1/webhooks/sanal-pos/{saglayici}` (`HMAC-SHA256`), `odemeNiyetiDurumKontrolCron`, Safari 3DS sandbox testi.
 
-### 2.6 SMS / E-posta Bildirim Kuyruğu & İYS
-- Tablolar: `organizasyon_sms_bakiyeleri`, `sms_kontor_hareketleri`.
-- Worker & Webhook: `bildirimKuyruguIsleCron` (`*/1 dk`, exponential backoff + `5 hata → 5 dk` circuit breaker), `POST /v1/webhooks/sms/{saglayici}`, `POST /v1/webhooks/eposta/{saglayici}` (`hardBounce`/`complaint`), `bildirimYenidenDene`, `smsKontorYukle`.
-- Ekran: `/yapi/:id/bildirim-sablonlari`, `/sistem/bildirim-kuyrugu`, `/sistem/dlq`.
+### 2.6 SMS / E-posta Bildirim Kuyruğu & İYS ✅ *(Altyapı, Kuyruk İşleyici, Webhook & İYS/Sender ID UI Hazır — `0023` & `0035`)*
+- [x] Tablolar: `organizasyon_sms_bakiyeleri`, `sms_kontor_hareketleri`, `bildirim_supresyon_listesi`, `bildirim_saglayici_ayarlari` (RLS aktif).
+- [x] RPC & Cron: `bildirimKuyruguListele`, `bildirimYenidenDene` (`bildirimRetry` audit), `smsKontorYukle`, `bildirimKuyruguIsle` (`app_bildirim_kuyrugu_isle_cron` — 2 dk cron), `bildirimWebhookIsle` (`hardBounce`/`complaint`/`iysRed`), `iysSenderAyarKaydet`, `iysSenderAyarGetir`.
+- [x] Ekran: `/sistem/bildirim-kuyrugu`, `/sistem/dlq` (`BildirimKuyruguPage` — **`Kuyruğu İşle`**, **`İYS / Sender ID`**, **`Bounce / Şikayet`**). *(Canlı sağlayıcı API anahtarı girildiğinde dış gönderime hazırdır.)*
 
 ---
 
 ## Faz 3 — Hukuk, Gelişmiş Düzeltme & Kurumsal (`v1.0c`, `faz3HukukKurumsalAktif`)
 
-### 3.1 Kontrollü Düzeltme, Kronolojik Replay & Kıstelyevm
-- RPC: `tahsilatDuzelt` (`grup`/`tekilSatir`, `>50` olayda `REPLAY_LIMIT_ASILDI`, yalnızca `aciklama`/`dekontPath` değişiminde replay yok), `faizIndirimiUygula` (`sabitTutar`/`yuzde`/`tamaminiSilVeDurdur`), `kistelyevmDuzelt` (sabit `30 gün`), `tahsilatManuelMutabakatOnayla`, `mutabakatCozulduIsaretle`.
-- Test: Kısmi ödeme + kıstelyevm + `faiz_indirimleri` + chargeback zincirleme replay testi.
+### 3.1 Kontrollü Düzeltme, Kronolojik Replay & Kıstelyevm ✅ *(Tamamlandı — `0024` & `0025`, Backend & UI)*
+- [x] RPC & UI: `faizIndirimiUygula` (`FinansOzetPage` → **`Faiz İndirimi`**), `kistelyevmDuzelt` (sabit `30 gün`, **`Kıstelyevm`**), `tahsilatDuzelt` (`>50` olayda `409 REPLAY_LIMIT_ASILDI`, **`Düzelt`**), `mutabakatCozulduIsaretle` (`SistemIzlemePage` → **`Çözüldü İşaretle`**).
 
-### 3.2 Dava, İcra & Avukat Portalı
-- RPC: `davaAcVeTahakkukBagla`, `davayaTahakkukEkle`, `davaKapat` (`yasal_takip_bitis_tarihi`), `avukatDavaGuncelle` (düşük riskli alanlar doğrudan, durum/masraf/tahakkuk onaylı), `avukatDavaOneriKararVer`, `avukatDavaOzetGetir`.
-- Ekran & Çıktı: `DavaKarti`, `/yapi/:id/davalar*`, `/avukat`, `icraOdemeEmri` PDF, `/sakin/bakiye` *"Yasal Takip / Dava Özeti"* kartı.
+### 3.2 Dava, İcra & Avukat Portalı ✅ *(Tamamlandı — `0026` & `0035`)*
+- [x] Tablo & RPC: `dava_masraflari`, `davalarListele`, `davaAcVeTahakkukBagla`, `davaDurumGuncelle` (terminal kapanışta faiz durur), `avukatDavaOneriKararVer`, `davaMasrafEkle`, `davaMasrafKararVer`, `davaMasraflariListele`.
+- [x] Ekran & PDF: `/yapi/:id/davalar` (`DavalarPage` — **`Öneriyi Onayla/Reddet`**, **`Masraflar`**, **`İcra Emri PDF`** via `YasalPdfService.buildIcraOdemeEmriPdf`) ve `/avukat`.
 
-### 3.3 Tam Dönem Kapanışı & Devir-Teslim
-- Tablolar: `devir_teslim_tutanaklari`.
-- RPC & Cron: `donemKapatVeArsivle` (Geçici bütçe `geciciMi: true` dahil), `devirTeslimOlustur`, `devirTeslimOnayla`, `devirTeslimItirazEt`, `devirTeslimTimeoutCron` (varsayılan hatırlatma; `devirOtoItirazAktif` opsiyonel).
-- Ekran & Çıktı: `/yapi/:id/devir-teslim`, `devirTeslimTutanagi` PDF.
+### 3.3 Tam Dönem Kapanışı & Devir-Teslim ✅ *(Tamamlandı — `0027_faz3_3_devir_teslim.sql`, Backend & UI)*
+- [x] Tablo: `devir_teslim_tutanaklari` (RLS aktif, `genel` cüzdanları hariç snapshot).
+- [x] RPC: `devirTeslimListele`, `devirTeslimOlustur`, `devirTeslimOnayla`, `devirTeslimItirazEt` (`devirTeslim` audit).
+- [x] Ekran: `/yapi/:id/devir-teslim` (`DevirTeslimPage`, **`Raporlar`** ekranındaki `Dönem Geçişi` kartından erişilir).
 
-### 3.4 Bağımsız Denetçi, Blok Temsilcisi & Tedarikçi Portalları
-- Tablolar: `denetim_serhleri`.
-- RPC: `denetciOzetGetir`, `denetciHareketGetir` (`cooling-off` hariç), `denetimSerhiEkle`, `denetimKarariEkle`, `temsilciBlokOzetGetir`, `blokNotuEkle`, `blokNotuYanitla`, `cuzdanOzetGetir` (`SECURITY DEFINER`), `dayanakKararTalepEt`, `dayanakKararPaylas`, `dayanakKararUrlGetir`, `icTahakkukTahsilatBaslat`.
-- Ekran: `/yapi/:id/ozet-rapor` (bilgi kutusu + satır içi şerh ikonu), `/yapi/:id/ic-tahakkuklar`, `/tedarikci*` (iş tamamlama, kendi ödeme ve sözleşme belgeleri).
+### 3.4 Bağımsız Denetçi, Blok Temsilcisi & Tedarikçi Portalları ✅ *(Temel Canlı Akış Tamamlandı — `0028`)*
+- [x] Tablo: `denetim_serhleri` (RLS aktif).
+- [x] RPC: `denetciOzetGetir` (bireysel borç ve `genel` cüzdanları gizli), `denetimSerhiEkle`, `denetimSerhleriListele`, `tedarikciIsleriListele`.
+- [x] Ekran: `/yapi/:id/ozet-rapor` (`OzetRaporPage`), `/tedarikci` (`TedarikciPortalPage`).
 
-### 3.5 Toplu Veri Aktarımı
-- RPC & Ekran: `onboardingIceAktar` (dry-run hata raporu), `/onboarding-import` (4 adımlı sihirbaz).
+### 3.5 Toplu Veri Aktarımı ✅ *(Tamamlandı — `0029_faz3_5_onboarding_import.sql`, Backend & UI)*
+- [x] RPC & Ekran: `onboardingIceAktar` (dry-run hata raporu + idempotent bölüm ekleme), `/onboarding-import` (`OnboardingImportPage`, **`Yapı Ayarları`** ekranından erişilir).
 
 ---
 
-## Faz 4 — Modüler Büyüme (`v1.1+`)
+## Faz 4 — Modüler Büyüme (`v1.1+`) ✅ *(Tüm Ana Modüller & SaaS Paneli Canlı — `0030`–`0034`)*
 
-1. **Sayaç Okuma (`sayacAktif`):** `sayac_dagitim_donemleri`, `sayac_okumalari`, `sayacOkumaDagit` (`HALF_UP` ortak pay + Largest Remainder, eksik okuma modları), `sayacOzetGetir`, CSV içe aktarma, `/yapi/:id/sayac-okuma`.
-2. **Genel Kurul, Vekalet & Anket (`genelKurulAktif`, `anketAktif`):** `genel_kurullar`, `vekalet_kayitlari`, `anketler`, `anket_oylari`, `genelKurulOlustur`, `genelKurulOzetGetir` (anonim), `anketOlustur`, `anketOyVer` (hisseli mülkiyet kuralı), dışarıdan atanan `vekil` portalı, `/yapi/:id/genel-kurul`, `/yapi/:id/anketler`, `/sakin/anketler`.
-3. **Güvenlik, Plaka & Rezervasyon (`guvenlikAktif`, `rezervasyonAktif`):** `guvenlik_kayitlari`, `ortak_alan_rezervasyonlari` (`EXCLUDE USING gist`), `guvenlikKaydiOlustur` (tek dokunuş *"Çıkış Yap"*), `plakaSorgula` (`limit 5`, maskeli + audit), `rezervasyonOlustur`, `rezervasyonKararVer`, `/yapi/:id/guvenlik`, `/yapi/:id/rezervasyon`, `/sakin/rezervasyon`.
-4. **SaaS Çoklu Organizasyon & Sistem Yönetimi (`saasOrgAktif`):** `abonelikUzat`, `abonelikYenilemeTalepEt`, `kullaniciDurumGuncelle`, `/org/:orgId/*`, `/sistem/organizasyonlar*`, `/sistem/abonelikler`, `/sistem/kvkk`, `/sistem/ayarlar`, `/sistem/yoneticiler`, `/sistem/destek` (süre sınırlı audit kayıtlı break-glass).
+1. **Sayaç Okuma (`sayacAktif`):** [x] `sayac_dagitim_donemleri`, `sayacDonemiOlustur`, `sayacDonemleriListele`, `sayacOzetGetir`, **`sayacCsvDagit` (`0035`, Largest Remainder)**, `SayacCsvParser`, `/yapi/:id/sayac-okuma` (`SayacOkumaPage` — **`CSV Dağıt`**).
+2. **Genel Kurul, Vekalet & Anket (`genelKurulAktif`, `anketAktif`):** [x] `genel_kurullar`, `anketler`, `anket_oylari`, `genelKurulOlustur`, `genelKurullarListele`, `genelKurulOzetGetir`, `anketOlustur`, `anketlerListele`, `anketOyVer`, `/yapi/:id/genel-kurul` (`GenelKurulPage`), `/yapi/:id/anketler` (`AnketlerPage`).
+3. **Güvenlik, Plaka & Rezervasyon (`guvenlikAktif`, `rezervasyonAktif`):** [x] `guvenlik_kayitlari`, `ortak_alan_rezervasyonlari`, `guvenlikKaydiOlustur`, `guvenlikKayitlariListele`, `guvenlikCikisYap`, `plakaSorgula` (`limit 5` + `plakaRead` audit), `rezervasyonOlustur`, `rezervasyonlarListele`, `rezervasyonKararVer`, `/yapi/:id/guvenlik`, `/yapi/:id/rezervasyon` (`RezervasyonPage`).
+4. **SaaS Çoklu Organizasyon & Sistem Yönetimi (`saasOrgAktif`):** [x] `organizasyonlarListele`, `organizasyonOlustur`, `abonelikUzat`, `abonelikYenilemeTalepEt`, `smsKontorYukle` *(simülasyon UI)*, `/sistem/organizasyonlar`, `/org/:orgId/panel` (`OrganizasyonPanelPage`, **`Profil`** ekranından erişilir).
+5. **Kişi Detayı, Ayrı Finans Detay Ekranları, Modüler Edge Function & `docs/` Senkronizasyonu (`0033`–`0035`):** [x] `kisiDetayGetir`, `kisiGuncelle`, `KisiDetayPage` (`/kisi/:kisiId`), `Boş Yapı Ekle` (`yapiOlustur`), `Sanal POS` simülasyon (`sanalPosOdemeBaslat`), `AppErrorReporter` (`0` `catch (_)`), ayrı ekranlar (`CuzdanlarListePage`, `CuzdanDetayPage`, `TahakkukDetayPage`, `TahsilatlarListePage`, `ButceYonetimPage`, `FiltreliTahakkukListPage`, `YasalMetinPage`), `supabase/functions/rpc/handlers/` modüler yapısı (`135` RPC), `pgTAP` (`0001`, `0002`, `0003`, `0007`, `0035`). *(Migration aralığı: `0001`–`0035`.)*
 
 ---
 

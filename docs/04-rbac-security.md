@@ -2,6 +2,8 @@
 
 > **Tek Güvenlik Katmanı:** Tüm iş verisi Supabase PostgreSQL'de olduğu için yetkilendirme yalnızca **PostgreSQL Row Level Security (RLS)** ve `SECURITY DEFINER` RPC / Edge Function katmanlarında uygulanır. İstemci doğrudan `INSERT`/`UPDATE`/`DELETE` yapamaz.
 
+> **Site ↔ Harici Yönetilen Blok İzolasyonu:** Site (`topluYapi`) yöneticisi, `yapi_yetkileri.yonetici_aktif_mi = TRUE` olmadığı alt blokların **iç bölümlerini (`bolumler`), sakinlerini ve blok defterlerini okuyamaz**. Bu bloklar Site altında yalnızca cari/aidat (`ic_tahakkuk_mi = TRUE`) düzeyinde takip edilir (`bolumler_select` → `app_is_yapi_yonetici_aktif(yapi_id)`).
+
 ---
 
 ## 1. Yetki Projeksiyonu & Yardımcı Fonksiyonlar
@@ -175,7 +177,7 @@ $$;
 - **Break-Glass Onayı (`sistemYoneticisi`):** Müşteri verisi üzerinde müdahale gerektiğinde `/sistem/destek` üzerinden gerekçe + max `60 dk` süre sınırlı break-glass oturumu başlatılır; kalan süre üst bantta görünür, manuel sonlandırılabilir veya süre bitince otomatik kapanır ve tüm adımlar `denetim_kayitlari`na düşer.
 - **Claim Hydration:** `yapiOlustur` ve `davetDogrulaVeSahiplen` yanıtı `claimRefreshRequired: true` döndürür; `kisiId` claim'i eksikse istemci tek seferlik `getIdToken(true)` çalıştırır.
 - **Rate-Limit Uygulama Katmanı:** Upstash Redis / Supabase PG sliding-window tablosu üzerinden uygulanır; aşımda `429 RATE_LIMIT_ASILDI` ve `Retry-After` (saniye) header'ı döner. Limitler: Auth/OTP (`5 / 15 dk`), Davet SMS (`3 / saat / numara`, `20 / saat / yönetici`), Finansal yazma (`30 / dk`), `plakaSorgula` (`30 / dk`), `kvkkVeriDisaAktar` (`1 / 24 sa`), Rapor export (`10 / saat`), Dosya yükleme (`20 / 10 dk`).
-- **Dosya Yükleme Magic-Byte Kontrolü:** Yükleme sonrası Edge Function ilk `16 byte` imzasını doğrular (`PDF: %PDF`, `PNG: 89 50 4E 47`, `JPEG: FF D8 FF`, `WEBP: RIFF....WEBP`); uzantı/MIME tek başına yeterli değildir.
+- **Dosya Yükleme Magic-Byte Kontrolü & Storage Kuralları:** `storage.rules` doğrudan istemci okumasını kapatır (`allow read: if false`), yazma yalnızca `dekontlar/{yapiId}/{uid}/{fileName}` (`≤ 5 MB`, `PDF/PNG/JPEG/WEBP`) yoluna açıktır. Yükleme sonrası Edge Function (`odemeBildirimiOlustur`, `dekontUrlGetir`) ilk `16 byte` imzasını doğrular (`PDF: %PDF`, `PNG: 89 50 4E 47`, `JPEG: FF D8 FF`, `WEBP: RIFF....WEBP`) ve `15 dk` (`900 sn`) süreli GCS V4 signed URL üretir (`FIREBASE_SERVICE_ACCOUNT_JSON` secret'ı ile); uzantı/MIME tek başına yeterli değildir.
 - **PII Maskeleme (`maskSensitiveFields(jsonb)` Allowlist):** Kara liste değil **alan bazlı allowlist** (`id`, `yapiId`, `bolumId`, `tutarKurus`, `farkKurus`, `durum`, `kategoriKodu`, `kararId`, `kararDurumu`, `kendiIslemiMi`, `orgYoneticiMudahalesi`, `yontem`, `fonTuru`, `zamani`, `sonOdeme`, `islemTipi` vb.). Allowlist dışı alanlar filtrelenir; özel maskelenenler: `tckn` → `***********`, `ibanNo` → ilk 4 + son 4 hane, `telefon` → `05** *** ** 67`, `eposta` → `a***@d***.com`, `acikAdres`/`dekontPath` → `[MASKED]`. İç içe JSON nesne/dizileri özyinelemeli taranır. `tahsilatDuzelt` / `faizIndirimiUygula` audit özetlerine canlı `cuzdan.guncel_bakiye_kurus` **yazılmaz**.
 - **KVKK (Madde 9 & Silme/Export):**
   - AB bölgesi (`eu-central-1` / `europe-west3`), DPA / Standart Sözleşme ve sürüm takipli `aydinlatmaVersiyonu` + `acikRizaVersiyonu`.

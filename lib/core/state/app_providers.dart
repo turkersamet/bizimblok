@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
@@ -85,8 +89,36 @@ final authSessionProvider =
     );
 
 class AuthSessionNotifier extends Notifier<AuthSessionState> {
+  StreamSubscription<User?>? _authSub;
+
   @override
-  AuthSessionState build() => const AuthSessionState();
+  AuthSessionState build() {
+    if (Firebase.apps.isNotEmpty) {
+      final auth = FirebaseAuth.instance;
+      final currentUser = auth.currentUser;
+
+      // Firebase oturum değişimlerini dinle (refresh / hot restart sonrası
+      // tekrar giriş istemeden mevcut oturumu otomatik korur).
+      _authSub = auth.authStateChanges().listen((user) async {
+        if (user == null) {
+          state = const AuthSessionState();
+          return;
+        }
+        final tokenResult = await user.getIdTokenResult();
+        final kisiId = tokenResult.claims?['kisiId'];
+        state = state.copyWith(
+          isAuthenticated: true,
+          hasKisiClaim: kisiId is String && kisiId.isNotEmpty,
+        );
+      });
+      ref.onDispose(() => _authSub?.cancel());
+
+      if (currentUser != null) {
+        return const AuthSessionState(isAuthenticated: true);
+      }
+    }
+    return const AuthSessionState();
+  }
 
   void saveRedirect(String location) {
     if (location == RoutePaths.giris || location == RoutePaths.kayit) return;
@@ -106,6 +138,10 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         ? 'https://placeholder.local/functions/v1'
         : config.functionsBaseUrl,
     appVersion: config.appVersion,
+    tokenProvider: () async {
+      if (Firebase.apps.isEmpty) return null;
+      return FirebaseAuth.instance.currentUser?.getIdToken();
+    },
     onUpdateRequired: () {
       ref.read(updateRequiredProvider.notifier).markRequired();
     },

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
+import '../logging/app_error_reporter.dart';
 import 'api_error_codes.dart';
 import 'api_models.dart';
 
@@ -77,15 +78,18 @@ class ApiClient {
       response = await _httpClient
           .post(uri, headers: headers, body: jsonEncode(payload))
           .timeout(timeout);
-    } on TimeoutException {
+    } on TimeoutException catch (e, st) {
+      AppErrorReporter.recordError(e, st, source: 'api_client.timeout:$rpcAdi');
       throw const ApiException(
         code: ApiErrorCodes.agZamanAsimi,
         statusCode: 504,
       );
-    } catch (_) {
-      throw const ApiException(
+    } catch (e, st) {
+      AppErrorReporter.recordError(e, st, source: 'api_client.network:$rpcAdi');
+      throw ApiException(
         code: ApiErrorCodes.agZamanAsimi,
         statusCode: 504,
+        serverMessage: 'Ağ hatası: $e',
       );
     }
 
@@ -122,7 +126,12 @@ class ApiClient {
         if (raw is Map<String, dynamic>) {
           decoded = raw;
         }
-      } catch (_) {
+      } catch (e, st) {
+        AppErrorReporter.recordError(
+          e,
+          st,
+          source: 'api_client.json_decode:${response.statusCode}',
+        );
         decoded = const <String, dynamic>{};
       }
     }

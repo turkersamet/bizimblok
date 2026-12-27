@@ -1910,9 +1910,10 @@ CREATE POLICY yapilar_select ON yapilar FOR SELECT USING (
   OR EXISTS (SELECT 1 FROM yapi_yetkileri y WHERE y.auth_uid = app_auth_uid() AND y.yapi_id = yapilar.id)
   OR EXISTS (SELECT 1 FROM yapilar b JOIN yapi_yetkileri y ON y.yapi_id = b.id WHERE b.ust_yapi_id = yapilar.id AND y.auth_uid = app_auth_uid() AND 'temsilci' = ANY(y.aktif_roller))
 );
--- Not: `sakin` (hane halkı) rolü UI'da `/yapi/:id/bolum/:bolumId` ekranından `403` alır; bu SELECT izni yalnızca rezervasyon/talep bağlamında temel bölüm etiketi okuma içindir.
+-- Not: Site yöneticisi, yöneticisi olmadığı harici blokların iç bölümlerini okuyamaz (`app_is_yapi_yonetici_aktif`).
+-- `sakin` (hane halkı) rolü UI'da `/yapi/:id/bolum/:bolumId` ekranından `403` alır; bu SELECT izni yalnızca rezervasyon/talep bağlamında temel bölüm etiketi okuma içindir.
 CREATE POLICY bolumler_select ON bolumler FOR SELECT USING (
-  app_is_yapi_yonetici_veya_ust_yapi(yapi_id)
+  app_is_yapi_yonetici_aktif(yapi_id)
   OR EXISTS (SELECT 1 FROM yapi_yetkileri y WHERE y.auth_uid = app_auth_uid() AND y.yapi_id = bolumler.yapi_id AND bolumler.id = ANY(y.bolum_idleri))
 );
 CREATE POLICY gecmis_sakinler_select ON gecmis_sakinler FOR SELECT USING (app_is_yapi_yonetici_donem(yapi_id, arsivlenme_tarihi));

@@ -8,9 +8,10 @@ import '../theme/app_typography.dart';
 
 /// Layout kayması yapmayan skeleton yükleme durumu.
 class AppLoadingSkeleton extends StatelessWidget {
-  const AppLoadingSkeleton({super.key, this.itemCount = 3});
+  const AppLoadingSkeleton({super.key, this.itemCount = 3, this.padding});
 
   final int itemCount;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -20,9 +21,11 @@ class AppLoadingSkeleton extends StatelessWidget {
       child: ListView.separated(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.all(
-          AppSpacing.screenPadding(MediaQuery.sizeOf(context).width),
-        ),
+        padding:
+            padding ??
+            EdgeInsets.all(
+              AppSpacing.screenPadding(MediaQuery.sizeOf(context).width),
+            ),
         itemCount: itemCount,
         separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
         itemBuilder: (_, _) => Container(

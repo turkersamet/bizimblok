@@ -304,7 +304,7 @@ class _StatesShowcaseTab extends StatelessWidget {
           details: 'Satır 7: geçersiz TCKN doğrulaması.',
         ),
         const SizedBox(height: AppSpacing.md),
-        const AppLoadingSkeleton(itemCount: 2),
+        const AppLoadingSkeleton(itemCount: 2, padding: EdgeInsets.zero),
         const SizedBox(height: AppSpacing.md),
         AppErrorState(errorCode: 'DONEM_KAPATILMADI', onRetry: () {}),
       ],

@@ -17,9 +17,14 @@ class ApiException implements Exception {
   final String? requestId;
   final Map<String, dynamic> details;
 
-  /// Kullanıcıya gösterilecek Türkçe hata mesajı.
-  String get userMessage =>
-      ApiErrorCodes.messageFor(code, fallback: serverMessage);
+  /// Kullanıcıya gösterilecek Türkçe hata mesajı (varsa kısa `Ref` koduyla).
+  String get userMessage {
+    final base = ApiErrorCodes.messageFor(code, fallback: serverMessage);
+    final req = requestId?.trim();
+    if (req == null || req.isEmpty) return base;
+    final shortRef = req.length > 8 ? req.substring(0, 8).toUpperCase() : req;
+    return '$base (Ref: $shortRef)';
+  }
 
   bool get isUpdateRequired =>
       statusCode == 426 || code == ApiErrorCodes.guncellemeGerekli;
