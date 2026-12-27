@@ -412,6 +412,21 @@ class _RaporlarPageState extends ConsumerState<RaporlarPage> {
                                         final kod =
                                             ((r['dosya_path'] as String?) ?? '')
                                                 .replaceFirst('qr:', '');
+                                        final durum =
+                                            (r['durum'] as String?) ??
+                                            'tamamlandi';
+                                        final durumLabel = switch (durum) {
+                                          'sirada' => 'Sırada',
+                                          'isleniyor' => 'İşleniyor',
+                                          'basarisiz' => 'Başarısız',
+                                          _ => 'Tamamlandı',
+                                        };
+                                        final durumTone = switch (durum) {
+                                          'sirada' => AppStatusTone.warning,
+                                          'isleniyor' => AppStatusTone.info,
+                                          'basarisiz' => AppStatusTone.danger,
+                                          _ => AppStatusTone.success,
+                                        };
                                         return Padding(
                                           padding: const EdgeInsets.symmetric(
                                             vertical: AppSpacing.xxs,
@@ -447,11 +462,22 @@ class _RaporlarPageState extends ConsumerState<RaporlarPage> {
                                                     ),
                                                 ],
                                               ),
-                                              if (kod.isNotEmpty)
-                                                AppStatusChip(
-                                                  label: 'Kod: $kod',
-                                                  tone: AppStatusTone.neutral,
-                                                ),
+                                              Wrap(
+                                                spacing: AppSpacing.xxs,
+                                                runSpacing: AppSpacing.xxs,
+                                                children: [
+                                                  AppStatusChip(
+                                                    label: durumLabel,
+                                                    tone: durumTone,
+                                                  ),
+                                                  if (kod.isNotEmpty)
+                                                    AppStatusChip(
+                                                      label: 'Kod: $kod',
+                                                      tone:
+                                                          AppStatusTone.neutral,
+                                                    ),
+                                                ],
+                                              ),
                                             ],
                                           ),
                                         );
