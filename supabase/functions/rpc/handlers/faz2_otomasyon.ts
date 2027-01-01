@@ -1,4 +1,4 @@
-import type { RpcContext } from "./types.ts";
+import { resolveRollupYapiIdleri, type RpcContext } from "./types.ts";
 import { jsonError, jsonOk, mapRpcError } from "../../_shared/envelope.ts";
 import {
   createV4SignedReadUrl,
@@ -126,6 +126,7 @@ export async function handle_faz2_otomasyon(ctx: RpcContext): Promise<Response |
       if (!yetki || yetki.yonetici_aktif_mi !== true) {
         return jsonError("YETKI_YOK", "Ödeme bildirimlerini görüntüleme yetkiniz yok.", 403, origin);
       }
+      const yapiIdleri = await resolveRollupYapiIdleri(adminClient, actorUid, yapiId, true);
       const { data, error } = await adminClient
         .from("odeme_bildirimleri")
         .select(
@@ -133,7 +134,7 @@ export async function handle_faz2_otomasyon(ctx: RpcContext): Promise<Response |
           "durum, ret_nedeni, islem_tarihi, olusturulma_tarihi, " +
           "kisiler!inner(adi), bolumler(bolum_numarasi, kapi_numarasi), cuzdanlar(gorunen_ad)",
         )
-        .eq("yapi_id", yapiId)
+        .in("yapi_id", yapiIdleri)
         .order("olusturulma_tarihi", { ascending: false });
       if (error) return mapRpcError(error.message, origin);
       const items = (data ?? []).map((row: Record<string, unknown>) => {

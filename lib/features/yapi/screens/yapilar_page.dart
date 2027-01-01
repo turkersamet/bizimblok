@@ -7,6 +7,7 @@ import '../../../core/routing/route_paths.dart';
 import '../../../core/state/app_providers.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_state_views.dart';
+import '../../../core/widgets/global_top_bar_actions.dart';
 import '../models/yapi_models.dart';
 import '../widgets/yapi_karti.dart';
 
@@ -141,6 +142,8 @@ class YapilarPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncYapilar = ref.watch(yapilarListProvider);
+    final baglam = ref.watch(kullaniciBaglamProvider).value;
+    final canCreateYapi = baglam?.hasAnyYonetici ?? false;
     final pad = AppSpacing.screenPadding(MediaQuery.sizeOf(context).width);
 
     return Scaffold(
@@ -152,16 +155,19 @@ class YapilarPage extends ConsumerWidget {
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.invalidate(yapilarListProvider),
           ),
-          IconButton(
-            tooltip: 'Boş Yapı Ekle',
-            icon: const Icon(Icons.domain_add_outlined),
-            onPressed: () => _bosYapiOlustur(context, ref),
-          ),
-          IconButton(
-            tooltip: 'Yeni Yapı (Hızlı Kurulum)',
-            icon: const Icon(Icons.add),
-            onPressed: () => context.push(RoutePaths.yapiYeni),
-          ),
+          if (canCreateYapi) ...[
+            IconButton(
+              tooltip: 'Boş Yapı Ekle',
+              icon: const Icon(Icons.domain_add_outlined),
+              onPressed: () => _bosYapiOlustur(context, ref),
+            ),
+            IconButton(
+              tooltip: 'Yeni Yapı (Hızlı Kurulum)',
+              icon: const Icon(Icons.add),
+              onPressed: () => context.push(RoutePaths.yapiYeni),
+            ),
+          ],
+          const GlobalTopBarActions(),
         ],
       ),
       body: SafeArea(

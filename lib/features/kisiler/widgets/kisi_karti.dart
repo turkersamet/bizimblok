@@ -9,10 +9,24 @@ import '../../yapi/models/yapi_models.dart';
 
 /// Sabit `maxHeight` olmadan `minHeight: 68` ile esneyen `KisiKarti`.
 class KisiKarti extends StatelessWidget {
-  const KisiKarti({super.key, required this.kisi, this.onTap});
+  const KisiKarti({
+    super.key,
+    required this.kisi,
+    this.onTap,
+    this.trailing,
+    this.davetDurumu,
+    this.acikSorumlulukKurus,
+    this.onAra,
+    this.onWhatsApp,
+  });
 
   final KisiOzet kisi;
   final VoidCallback? onTap;
+  final Widget? trailing;
+  final String? davetDurumu;
+  final int? acikSorumlulukKurus;
+  final VoidCallback? onAra;
+  final VoidCallback? onWhatsApp;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +82,8 @@ class KisiKarti extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (kisi.roller.isNotEmpty) ...[
+                      if (kisi.roller.isNotEmpty ||
+                          (davetDurumu != null && davetDurumu!.isNotEmpty)) ...[
                         const SizedBox(height: AppSpacing.xxs),
                         Wrap(
                           spacing: AppSpacing.xxs,
@@ -78,6 +93,47 @@ class KisiKarti extends StatelessWidget {
                               AppStatusChip(
                                 label: rol,
                                 tone: AppStatusTone.info,
+                              ),
+                            if (davetDurumu != null && davetDurumu!.isNotEmpty)
+                              AppStatusChip(
+                                label: davetDurumu!,
+                                tone: davetDurumu == 'Kayıtlı'
+                                    ? AppStatusTone.success
+                                    : AppStatusTone.warning,
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (acikSorumlulukKurus != null &&
+                          acikSorumlulukKurus! > 0) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Açık Sorumluluk: ${formatKurusTL(acikSorumlulukKurus!)}',
+                          style: AppTypography.meta(c.dangerText).copyWith(
+                            fontFeatures: AppTypography.tabularFigures,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      if (onAra != null || onWhatsApp != null) ...[
+                        const SizedBox(height: AppSpacing.xxs),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          children: [
+                            if (onAra != null)
+                              TextButton.icon(
+                                onPressed: onAra,
+                                icon: const Icon(
+                                  Icons.phone_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Ara'),
+                              ),
+                            if (onWhatsApp != null)
+                              TextButton.icon(
+                                onPressed: onWhatsApp,
+                                icon: const Icon(Icons.chat_outlined, size: 16),
+                                label: const Text('WhatsApp'),
                               ),
                           ],
                         ),
@@ -90,6 +146,7 @@ class KisiKarti extends StatelessWidget {
                     padding: EdgeInsets.only(left: AppSpacing.xs),
                     child: Icon(Icons.visibility_off_outlined, size: 18),
                   ),
+                ?trailing,
               ],
             ),
           ),

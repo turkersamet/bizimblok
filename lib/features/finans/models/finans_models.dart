@@ -37,6 +37,7 @@ class Tahakkuk {
   const Tahakkuk({
     required this.id,
     required this.yapiId,
+    this.bolumId,
     required this.kaynakId,
     required this.kaynakAdi,
     required this.hedefId,
@@ -61,6 +62,7 @@ class Tahakkuk {
 
   final String id;
   final String yapiId;
+  final String? bolumId;
   final String kaynakId;
   final String kaynakAdi;
   final String hedefId;
@@ -87,6 +89,7 @@ class Tahakkuk {
   factory Tahakkuk.fromSnakeJson(Map<String, dynamic> j) => Tahakkuk(
     id: (j['id'] as String?) ?? '',
     yapiId: (j['yapi_id'] as String?) ?? '',
+    bolumId: j['bolum_id'] as String?,
     kaynakId: (j['kaynak_id'] as String?) ?? '',
     kaynakAdi: (j['kaynak_adi'] as String?) ?? '',
     hedefId: (j['hedef_id'] as String?) ?? '',
@@ -176,10 +179,12 @@ class FinansOzet {
     required this.cuzdanlar,
     required this.tahakkuklar,
     required this.tahsilatlar,
+    this.sitePayiBorclari = const <Tahakkuk>[],
   });
 
   final int kasaBankaToplamKurus;
   final List<Cuzdan> cuzdanlar;
   final List<Tahakkuk> tahakkuklar;
   final List<Tahsilat> tahsilatlar;
+  final List<Tahakkuk> sitePayiBorclari;
 }

@@ -46,7 +46,9 @@ export async function handle_faz3_hukuk(ctx: RpcContext): Promise<Response | nul
       const yapiId = body.yapiId ? String(body.yapiId) : null;
       let query = adminClient
         .from("davalar")
-        .select("id, yapi_id, bolum_id, dosya_no, mahkeme_adi, avukat_kisi_id, durum, bagli_tahakkuk_idleri")
+        .select(
+          "id, yapi_id, bolum_id, dosya_no, mahkeme_adi, avukat_kisi_id, durum, hukuki_asama, dava_kategorisi, bagli_tahakkuk_idleri",
+        )
         .limit(50);
       if (yapiId) {
         const { data: yetki } = await adminClient
@@ -55,10 +57,18 @@ export async function handle_faz3_hukuk(ctx: RpcContext): Promise<Response | nul
           .eq("auth_uid", actorUid)
           .eq("yapi_id", yapiId)
           .maybeSingle();
-        if (!yetki || yetki.yonetici_aktif_mi !== true) {
-          return jsonError("YETKI_YOK", "Davaları görüntüleme yetkiniz yok.", 403, origin);
+        if (yetki && yetki.yonetici_aktif_mi === true) {
+          query = query.eq("yapi_id", yapiId);
+        } else {
+          // Avukat veya dış vekil yalnızca kendisine atanan dosyaları görür
+          const { data: uRow } = await adminClient
+            .from("kullanicilar")
+            .select("kisi_id")
+            .eq("id", actorUid)
+            .maybeSingle();
+          if (!uRow?.kisi_id) return jsonOk({ items: [], nextCursor: null, hasMore: false }, origin);
+          query = query.eq("yapi_id", yapiId).eq("avukat_kisi_id", String(uRow.kisi_id));
         }
-        query = query.eq("yapi_id", yapiId);
       } else {
         const { data: uRow } = await adminClient.from("kullanicilar").select("kisi_id").eq("id", actorUid).maybeSingle();
         if (!uRow?.kisi_id) return jsonOk({ items: [], nextCursor: null, hasMore: false }, origin);
@@ -140,10 +150,54 @@ export async function handle_faz3_hukuk(ctx: RpcContext): Promise<Response | nul
       return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
     }
 
+    case "eskiYoneticiDonemOzeti": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_donem_ozeti", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "eskiYoneticiFizikiTeslimKaydet": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_fiziki_teslim_kaydet", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_teslim_kalemleri: Array.isArray(body.teslimKalemleri) ? body.teslimKalemleri : [],
+        p_not: body.not ? String(body.not) : null,
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "eskiYoneticiBildirimKapat": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_bildirim_kapat", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
     case "denetciOzetGetir": {
       const { data, error } = await adminClient.rpc("app_denetci_ozet_getir", {
         p_actor_uid: actorUid,
         p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "denetciSupheliIslemler": {
+      const { data, error } = await adminClient.rpc("app_denetci_supheli_islemler", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "denetciKararKaydet": {
+      const { data, error } = await adminClient.rpc("app_denetci_karar_kaydet", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_karar_tipi: String(body.kararTipi ?? "sartliIbra"),
+        p_aciklama: String(body.aciklama ?? ""),
       });
       return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
     }
@@ -274,6 +328,148 @@ export async function handle_faz3_hukuk(ctx: RpcContext): Promise<Response | nul
         .order("olusturulma_tarihi", { ascending: false });
       if (error) return mapRpcError(error.message, origin);
       return jsonOk({ items: data ?? [], nextCursor: null }, origin);
+    }
+
+    case "eskiYoneticiIbraPaketi": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_ibra_paketi", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_baslangic: String(body.baslangic ?? ""),
+        p_bitis: String(body.bitis ?? new Date().toISOString()),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "eskiYoneticiTedarikciDekontDogrula": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_tedarikci_dekont_dogrula", {
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_arama: String(body.arama ?? ""),
+        p_baslangic: String(body.baslangic ?? ""),
+        p_bitis: String(body.bitis ?? new Date().toISOString()),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk({ items: data ?? [] }, origin);
+    }
+
+    case "eskiYoneticiIletisimTemizleOnay": {
+      const { data, error } = await adminClient.rpc("app_eski_yonetici_iletisim_temizle_onay", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_not: body.not ? String(body.not) : null,
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "denetciDonemDengeKontrol": {
+      const { data, error } = await adminClient.rpc("app_denetci_donem_denge_kontrol", {
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "davaDurusmaEkle": {
+      const { data, error } = await adminClient.rpc("app_dava_durusma_ekle", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_dava_id: String(body.davaId ?? ""),
+        p_tarih: String(body.tarih ?? ""),
+        p_baslik: String(body.baslik ?? ""),
+        p_not_metni: body.notMetni ? String(body.notMetni) : null,
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "avukatMuteselsilVeHissedarOzeti": {
+      const { data, error } = await adminClient.rpc("app_avukat_muteselsil_ve_hissedar_ozeti", {
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_bolum_id: String(body.bolumId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "avukatCokluSiteOzeti": {
+      const { data, error } = await adminClient.rpc("app_avukat_coklu_site_ozeti", {
+        p_actor_uid: actorUid,
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "vekilTutanakDogrulamaOzeti": {
+      const { data, error } = await adminClient.rpc("app_vekil_tutanak_dogrulama_ozeti", {
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "ozelHukukKaydiEkle": {
+      const { data, error } = await adminClient.rpc("app_ozel_hukuk_kaydi_ekle", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_tur: String(body.tur ?? "mirasIntikal"),
+        p_bolum_bilgisi: body.bolumBilgisi ? String(body.bolumBilgisi) : null,
+        p_aciklama: String(body.aciklama ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "denetciUcTeklifKontrol": {
+      const { data, error } = await adminClient.rpc("app_denetci_uc_teklif_kontrol", {
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "denetciDonemOzetRaporu": {
+      const { data, error } = await adminClient.rpc("app_denetci_donem_ozet_raporu", {
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_ay_sayisi: Number(body.aySayisi ?? 6),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "yapiTamVeriDisaAktar": {
+      const { data, error } = await adminClient.rpc("app_yapi_tam_veri_disa_aktar", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "davaAsamaVeKategoriGuncelle": {
+      const { data, error } = await adminClient.rpc("app_dava_asama_ve_kategori_guncelle", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_dava_id: String(body.davaId ?? ""),
+        p_hukuki_asama: body.hukukiAsama ? String(body.hukukiAsama) : null,
+        p_dava_kategorisi: body.davaKategorisi ? String(body.davaKategorisi) : null,
+        p_not: body.not ? String(body.not) : null,
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "avukatIkiZincirMasrafOzeti": {
+      const { data, error } = await adminClient.rpc("app_avukat_iki_zincir_masraf_ozeti", {
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_dava_id: String(body.davaId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "avukatHukukiGorusKaydet": {
+      const { data, error } = await adminClient.rpc("app_avukat_hukuki_gorus_kaydet", {
+        p_actor_uid: actorUid,
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_tur: String(body.tur ?? "hukukiGorus"),
+        p_aciklama: String(body.aciklama ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
+    }
+
+    case "avukatVekaletDurumOzeti": {
+      const { data, error } = await adminClient.rpc("app_avukat_vekalet_durum_ozeti", {
+        p_yapi_id: String(body.yapiId ?? ""),
+        p_avukat_kisi_id: String(body.avukatKisiId ?? ""),
+      });
+      return error ? mapRpcError(error.message, origin) : jsonOk(data as Record<string, unknown>, origin);
     }
 
     default:

@@ -7,6 +7,7 @@ import { handle_faz3_hukuk } from "./handlers/faz3_hukuk.ts";
 import { handle_faz4_moduller } from "./handlers/faz4_moduller.ts";
 import { handle_finans } from "./handlers/finans.ts";
 import { handle_kurulum_yapi } from "./handlers/kurulum_yapi.ts";
+import { handle_paneller } from "./handlers/paneller.ts";
 import { handle_sistem_hesap } from "./handlers/sistem_hesap.ts";
 import type { RpcContext } from "./handlers/types.ts";
 
@@ -28,6 +29,7 @@ async function verifyFirebaseJwt(token: string, projectId: string): Promise<{ ui
 }
 
 const HANDLERS = [
+  handle_paneller,
   handle_kurulum_yapi,
   handle_finans,
   handle_faz2_otomasyon,

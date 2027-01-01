@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_state_views.dart';
+import '../../../core/widgets/global_top_bar_actions.dart';
 import '../../kisiler/screens/kisiler_page.dart';
 
 final profilProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
@@ -110,7 +111,10 @@ class _ProfilPageState extends ConsumerState<ProfilPage> {
     final pad = AppSpacing.screenPadding(MediaQuery.sizeOf(context).width);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hesap & Profil')),
+      appBar: AppBar(
+        title: const Text('Hesap & Profil'),
+        actions: const [GlobalTopBarActions()],
+      ),
       body: SafeArea(
         child: asyncProfil.when(
           loading: () => const AppLoadingSkeleton(itemCount: 2),
@@ -238,6 +242,57 @@ class _ProfilPageState extends ConsumerState<ProfilPage> {
                               label: const Text('Güvenlik & Oturum'),
                             ),
                             const SizedBox(height: AppSpacing.xs),
+                            const Divider(),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Görünüm Teması',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            SegmentedButton<ThemeMode>(
+                              segments: const [
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.system,
+                                  icon: Icon(Icons.brightness_auto_outlined),
+                                  label: Text('Sistem'),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.light,
+                                  icon: Icon(Icons.light_mode_outlined),
+                                  label: Text('Açık'),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.dark,
+                                  icon: Icon(Icons.dark_mode_outlined),
+                                  label: Text('Koyu'),
+                                ),
+                              ],
+                              selected: <ThemeMode>{
+                                ref.watch(themeModeProvider),
+                              },
+                              onSelectionChanged: (sel) async {
+                                final mode = sel.first;
+                                ref
+                                    .read(themeModeProvider.notifier)
+                                    .setThemeMode(mode);
+                                try {
+                                  await ref
+                                      .read(apiClientProvider)
+                                      .callRpc(
+                                        'temaTercihiKaydet',
+                                        body: <String, dynamic>{
+                                          'tema': mode.name,
+                                        },
+                                      );
+                                } catch (e) {
+                                  debugPrint(
+                                    'temaTercihiKaydet başarısız (yerel korundu): $e',
+                                  );
+                                  // Çevrimdışıysa yerel tema uygulanmış olarak kalır.
+                                }
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
                             OutlinedButton.icon(
                               onPressed: () => context.push('/destek'),
                               icon: const Icon(Icons.support_agent_outlined),

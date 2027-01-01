@@ -84,12 +84,16 @@ class Bolum {
     this.kapiNumarasi,
     required this.arsaPayi,
     this.tip = BolumTipi.daire,
+    this.iletisimKisisiId,
     this.iletisimKisiAdi,
+    this.iletisimBilgisi,
     this.dolulukDurumu = DolulukDurumu.dolu,
     this.gecikmisBakiyeKurus = 0,
     this.enEskiGecikmisSonOdeme,
     this.acikTalepSayisi = 0,
     this.aktifDavaSayisi = 0,
+    this.toplamTalepSayisi = 0,
+    this.toplamDavaSayisi = 0,
   });
 
   final String id;
@@ -98,12 +102,16 @@ class Bolum {
   final String? kapiNumarasi;
   final int arsaPayi;
   final BolumTipi tip;
+  final String? iletisimKisisiId;
   final String? iletisimKisiAdi;
+  final String? iletisimBilgisi;
   final DolulukDurumu dolulukDurumu;
   final int gecikmisBakiyeKurus;
   final DateTime? enEskiGecikmisSonOdeme;
   final int acikTalepSayisi;
   final int aktifDavaSayisi;
+  final int toplamTalepSayisi;
+  final int toplamDavaSayisi;
 
   factory Bolum.fromSnakeJson(Map<String, dynamic> json) {
     return Bolum(
@@ -117,7 +125,9 @@ class Bolum {
         'ticariOrtakAlan' => BolumTipi.ticariOrtakAlan,
         _ => BolumTipi.daire,
       },
+      iletisimKisisiId: json['iletisim_kisisi_id'] as String?,
       iletisimKisiAdi: json['iletisim_kisi_adi'] as String?,
+      iletisimBilgisi: json['iletisim_bilgisi'] as String?,
       dolulukDurumu: switch (json['doluluk_durumu']) {
         'bos' => DolulukDurumu.bos,
         'tadilatta' => DolulukDurumu.tadilatta,
@@ -130,6 +140,14 @@ class Bolum {
           : null,
       acikTalepSayisi: (json['acik_talep_sayisi'] as num?)?.toInt() ?? 0,
       aktifDavaSayisi: (json['aktif_dava_sayisi'] as num?)?.toInt() ?? 0,
+      toplamTalepSayisi:
+          (json['toplam_talep_sayisi'] as num?)?.toInt() ??
+          (json['acik_talep_sayisi'] as num?)?.toInt() ??
+          0,
+      toplamDavaSayisi:
+          (json['toplam_dava_sayisi'] as num?)?.toInt() ??
+          (json['aktif_dava_sayisi'] as num?)?.toInt() ??
+          0,
     );
   }
 }

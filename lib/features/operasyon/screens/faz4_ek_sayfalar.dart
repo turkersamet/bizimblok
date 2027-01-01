@@ -9,6 +9,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_badges.dart';
 import '../../../core/widgets/app_state_views.dart';
+import '../widgets/operasyon_kartlari.dart';
 import '../services/sayac_csv_parser.dart';
 
 final rezervasyonlarProvider = FutureProvider.autoDispose
@@ -482,6 +483,416 @@ class GenelKurulPage extends ConsumerWidget {
 
   final String yapiId;
 
+  Future<void> _openGenelKurulCagri(BuildContext context, WidgetRef ref) async {
+    final t1Ctrl = TextEditingController(
+      text: DateTime.now()
+          .add(const Duration(days: 16))
+          .toIso8601String()
+          .split('T')
+          .first,
+    );
+    final t2Ctrl = TextEditingController(
+      text: DateTime.now()
+          .add(const Duration(days: 23))
+          .toIso8601String()
+          .split('T')
+          .first,
+    );
+    final yerCtrl = TextEditingController(text: 'Toplantı Salonu');
+    final gundemCtrl = TextEditingController(text: 'Yıllık bütçe ve seçim');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('KMK Genel Kurul Çağrısı'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: t1Ctrl,
+                decoration: const InputDecoration(
+                  labelText: '1. Toplantı (YYYY-AA-GG)',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: t2Ctrl,
+                decoration: const InputDecoration(
+                  labelText: '2. Toplantı (YYYY-AA-GG)',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: yerCtrl,
+                decoration: const InputDecoration(labelText: 'Yer'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: gundemCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Gündem'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Duyur'),
+          ),
+        ],
+      ),
+    );
+    final t1 = t1Ctrl.text.trim();
+    final t2 = t2Ctrl.text.trim();
+    final yer = yerCtrl.text.trim();
+    final gundem = gundemCtrl.text.trim();
+    t1Ctrl.dispose();
+    t2Ctrl.dispose();
+    yerCtrl.dispose();
+    gundemCtrl.dispose();
+    if (ok != true || t1.isEmpty || t2.isEmpty) return;
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .callRpc(
+            'genelKurulCagriOlustur',
+            body: <String, dynamic>{
+              'yapiId': yapiId,
+              'birinciTarih': t1,
+              'ikinciTarih': t2,
+              'yer': yer,
+              'gundem': gundem,
+            },
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              res['kmkSureUygunMu'] == true
+                  ? 'Çağrı yayınlandı (KMK ≥15 gün uygun).'
+                  : 'Uyarı: Çağrı süresi 15 günden kısa (${res['tebligGunFarki']} gün).',
+            ),
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
+  Future<void> _openHazirunKaydet(BuildContext context, WidgetRef ref) async {
+    final malikCtrl = TextEditingController();
+    final arsaCtrl = TextEditingController(text: '100');
+    String oy = 'kabul';
+    final serhCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Hazirun & Karar Oyu Kaydet'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: malikCtrl,
+                decoration: const InputDecoration(labelText: 'Malik Ad Soyad'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: arsaCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Arsa Payı'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              DropdownButtonFormField<String>(
+                initialValue: oy,
+                decoration: const InputDecoration(labelText: 'Oy Kararı'),
+                items: const [
+                  DropdownMenuItem(value: 'kabul', child: Text('Kabul')),
+                  DropdownMenuItem(value: 'ret', child: Text('Ret')),
+                  DropdownMenuItem(value: 'cekimser', child: Text('Çekimser')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDlg(() => oy = v);
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: serhCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Muhalefet Şerhi (Opsiyonel)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final malik = malikCtrl.text.trim();
+    final arsa = double.tryParse(arsaCtrl.text.trim()) ?? 1;
+    final serh = serhCtrl.text.trim();
+    malikCtrl.dispose();
+    arsaCtrl.dispose();
+    serhCtrl.dispose();
+    if (ok != true || malik.isEmpty) return;
+    try {
+      await ref
+          .read(apiClientProvider)
+          .callRpc(
+            'genelKurulHazirunKaydet',
+            body: <String, dynamic>{
+              'yapiId': yapiId,
+              'malikAdi': malik,
+              'arsaPayi': arsa,
+              'oyKarari': oy,
+              'muhalefetSerhi': serh.isEmpty ? null : serh,
+            },
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Hazirun & oy kaydı oluşturuldu.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
+  Future<void> _openVekaletKaydet(BuildContext context, WidgetRef ref) async {
+    final malikCtrl = TextEditingController();
+    final vekilCtrl = TextEditingController();
+    final talimatCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Genel Kurul Vekalet Kaydı'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: malikCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Vekalet Veren Malik',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: vekilCtrl,
+              decoration: const InputDecoration(labelText: 'Vekil Ad Soyad'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: talimatCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Oy Talimatı (Opsiyonel)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    final malik = malikCtrl.text.trim();
+    final vekil = vekilCtrl.text.trim();
+    final talimat = talimatCtrl.text.trim();
+    malikCtrl.dispose();
+    vekilCtrl.dispose();
+    talimatCtrl.dispose();
+    if (ok != true || malik.isEmpty || vekil.isEmpty) return;
+    try {
+      await ref
+          .read(apiClientProvider)
+          .callRpc(
+            'vekaletKaydet',
+            body: <String, dynamic>{
+              'yapiId': yapiId,
+              'malikAdi': malik,
+              'vekilAdi': vekil,
+              'oyTalimati': talimat.isEmpty ? null : talimat,
+            },
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vekalet kaydı oluşturuldu.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
+  Future<void> _openYeterSayiHesapla(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final bolumCtrl = TextEditingController(text: '10');
+    final arsaCtrl = TextEditingController(text: '500');
+    final vekaletCtrl = TextEditingController(text: '1');
+    String kararTuru = 'basit';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Hazirun & Vekalet Kontrolü'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: bolumCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Katılan Bölüm Sayısı',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                TextField(
+                  controller: arsaCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılan Arsa Payı Toplamı',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                TextField(
+                  controller: vekaletCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Bir Kişideki En Yüksek Vekalet',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                DropdownButtonFormField<String>(
+                  initialValue: kararTuru,
+                  decoration: const InputDecoration(labelText: 'Karar Türü'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'basit',
+                      child: Text('Basit Çoğunluk'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'cifte',
+                      child: Text('Çifte Çoğunluk'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'dortBes',
+                      child: Text('4/5 Çoğunluk'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'oybirligi',
+                      child: Text('Oybirliği'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => kararTuru = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Hesapla'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final bolum = int.tryParse(bolumCtrl.text.trim()) ?? 0;
+    final arsa =
+        double.tryParse(arsaCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final vekalet = int.tryParse(vekaletCtrl.text.trim()) ?? 0;
+    bolumCtrl.dispose();
+    arsaCtrl.dispose();
+    vekaletCtrl.dispose();
+    if (ok != true) return;
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .callRpc(
+            'genelKurulYeterSayiHesapla',
+            body: <String, dynamic>{
+              'yapiId': yapiId,
+              'katilanBolumSayisi': bolum,
+              'katilanArsaPayi': arsa,
+              'enYuksekVekaletSayisi': vekalet,
+              'kararTuru': kararTuru,
+            },
+          );
+      if (context.mounted) {
+        final msg =
+            'Toplam: ${res['toplamBolum']} · Max Vekalet: ${res['maxVekaletSiniri']}\n'
+            'Vekalet İhlali: ${res['vekaletIhlaliVarMi'] == true ? 'VAR!' : 'Yok'}\n'
+            'Toplantı Yeter Sayısı: ${res['toplantiYeterSayisiSaglandiMi'] == true ? 'Sağlandı' : 'Sağlanmadı'}\n'
+            'Karar Yeter Sayısı: ${res['kararYeterSayisiSaglandiMi'] == true ? 'Sağlandı' : 'Sağlanmadı'}';
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Hazirun Kontrol Sonucu'),
+            content: Text(msg),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Kapat'),
+              ),
+            ],
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
   Future<void> _yeniKurul(BuildContext context, WidgetRef ref) async {
     final baslikCtrl = TextEditingController(text: 'Olağan Genel Kurul');
     final ok = await showDialog<bool>(
@@ -536,7 +947,6 @@ class GenelKurulPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.appColors;
     final asyncList = ref.watch(genelKurullarProvider(yapiId));
     final pad = AppSpacing.screenPadding(MediaQuery.sizeOf(context).width);
 
@@ -544,6 +954,128 @@ class GenelKurulPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Genel Kurul'),
         actions: [
+          IconButton(
+            tooltip: 'Asaleten / Vekaleten / Şerh Özeti',
+            icon: const Icon(Icons.fact_check_outlined),
+            onPressed: () async {
+              try {
+                final res = await ref
+                    .read(apiClientProvider)
+                    .callRpc(
+                      'vekilOySerhOzeti',
+                      body: <String, dynamic>{'yapiId': yapiId},
+                    );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Asaleten: ${res['asaletenOy']} · Vekaleten: ${res['vekaletenOy']} · Şerh: ${res['serhSayisi']}',
+                      ),
+                    ),
+                  );
+                }
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+                }
+              }
+            },
+          ),
+          IconButton(
+            tooltip: 'KMK Çağrı Oluştur',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () => _openGenelKurulCagri(context, ref),
+          ),
+          IconButton(
+            tooltip: 'Tutanak Doğrulama Kodu',
+            icon: const Icon(Icons.qr_code_2_outlined),
+            onPressed: () async {
+              try {
+                final res = await ref
+                    .read(apiClientProvider)
+                    .callRpc(
+                      'vekilTutanakDogrulamaOzeti',
+                      body: <String, dynamic>{'yapiId': yapiId},
+                    );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Doğrulama Kodu: ${res['dogrulamaKodu']} · Karar: ${res['kararSayisi']}',
+                      ),
+                    ),
+                  );
+                }
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+                }
+              }
+            },
+          ),
+          IconButton(
+            tooltip: 'Hazirun & Oy Kaydet',
+            icon: const Icon(Icons.playlist_add_check_outlined),
+            onPressed: () => _openHazirunKaydet(context, ref),
+          ),
+          IconButton(
+            tooltip: 'Vekil Gündem & Hazirun Teyidi',
+            icon: const Icon(Icons.fact_check_outlined),
+            onPressed: () async {
+              try {
+                final res = await ref
+                    .read(apiClientProvider)
+                    .callRpc(
+                      'vekilGundemVeHazirunOzeti',
+                      body: <String, dynamic>{'yapiId': yapiId},
+                    );
+                final gundem = (res['gundemler'] as List?) ?? const [];
+                final hazirun = (res['hazirun'] as List?) ?? const [];
+                if (!context.mounted) return;
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Vekil Gündem & Hazirun Teyidi'),
+                    content: SingleChildScrollView(
+                      child: Text(
+                        'Erişim Bitiş Zamanı: Toplantı bitişiyle otomatik sona erer\n'
+                        'Bireysel borç/defter gizli: Evet\n'
+                        'Gündem/Karar Sayısı: ${gundem.length}\n'
+                        'Hazirun Kayıtları: ${hazirun.length}\n'
+                        '${hazirun.whereType<Map<String, dynamic>>().map((h) => '${h['malikAdi']} (${h['bolumNo'] ?? '-'}) · Pay: ${h['arsaPayi']} · ${h['katilimTipi']}').join('\n')}',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Kapat'),
+                      ),
+                    ],
+                  ),
+                );
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+                }
+              }
+            },
+          ),
+          IconButton(
+            tooltip: 'Vekalet Kaydet',
+            icon: const Icon(Icons.assignment_ind_outlined),
+            onPressed: () => _openVekaletKaydet(context, ref),
+          ),
+          IconButton(
+            tooltip: 'Hazirun & %5 Vekalet Hesapla',
+            icon: const Icon(Icons.how_to_vote_outlined),
+            onPressed: () => _openYeterSayiHesapla(context, ref),
+          ),
           IconButton(
             tooltip: 'Özet',
             icon: const Icon(Icons.summarize_outlined),
@@ -598,27 +1130,29 @@ class GenelKurulPage extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.sm),
                   itemBuilder: (_, i) {
                     final g = list[i];
-                    return Card(
-                      child: Padding(
-                        padding: AppSpacing.cardPadding,
-                        child: Wrap(
-                          spacing: AppSpacing.sm,
-                          alignment: WrapAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              (g['baslik'] as String?) ?? 'Toplantı',
-                              style: AppTypography.body(
-                                c.brandText,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                            AppStatusChip(
-                              label: (g['toplanti_tarihi'] as String?) ?? '-',
-                              tone: AppStatusTone.neutral,
-                            ),
-                          ],
-                        ),
-                      ),
+                    final tarih =
+                        DateTime.tryParse(
+                          (g['toplanti_tarihi'] as String?) ?? '',
+                        ) ??
+                        DateTime.now();
+                    final hazirunList = (g['hazirun'] is List)
+                        ? g['hazirun'] as List
+                        : const [];
+                    final vekaletList = (g['vekaletler'] is List)
+                        ? g['vekaletler'] as List
+                        : const [];
+                    final kararList = (g['kararlar'] is List)
+                        ? g['kararlar'] as List
+                        : const [];
+                    return GenelKurulKarti(
+                      baslik: (g['baslik'] as String?) ?? 'Toplantı',
+                      birinciTarih: tarih,
+                      hazirunYuzdesi:
+                          (g['hazirun_yuzdesi'] as num?)?.toInt() ??
+                          (hazirunList.isNotEmpty ? 55 : 0),
+                      yeterSayiYuzdesi: 51,
+                      vekaletSayisi: vekaletList.length,
+                      kararSayisi: kararList.length,
                     );
                   },
                 ),

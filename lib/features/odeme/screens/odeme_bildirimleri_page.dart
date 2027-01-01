@@ -66,27 +66,63 @@ class OdemeBildirimleriPage extends ConsumerWidget {
     OdemeBildirimi b,
   ) async {
     final reasonCtrl = TextEditingController();
+    const hazirGerekceler = <String>[
+      'Okunaksız',
+      'Eksik tutar',
+      'Yanlış hesap',
+      'Mükerrer',
+    ];
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Bildirimi Reddet'),
-        content: TextField(
-          controller: reasonCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Ret Nedeni (Zorunlu)',
-            hintText: 'Örn: Dekont okunmuyor',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Bildirimi Reddet'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    for (final g in hazirGerekceler)
+                      ChoiceChip(
+                        label: Text(g),
+                        selected: reasonCtrl.text.trim() == g,
+                        onSelected: (selected) {
+                          setDlg(() {
+                            reasonCtrl.text = selected ? g : '';
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: reasonCtrl,
+                  onChanged: (_) => setDlg(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Ret Nedeni (Zorunlu)',
+                    hintText: 'Örn: Dekont okunmuyor',
+                  ),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: reasonCtrl.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text('Reddet'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Reddet'),
-          ),
-        ],
       ),
     );
     final reason = reasonCtrl.text.trim();

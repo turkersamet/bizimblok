@@ -279,14 +279,137 @@ class KisiDetayPage extends ConsumerWidget {
                         ),
                         if (duzenleyebilir) ...[
                           const SizedBox(height: AppSpacing.sm),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  _duzenle(context, ref, kisi, key),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Düzenle'),
-                            ),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: AppSpacing.xs,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final res = await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'kisiYatirimciOzet',
+                                          body: <String, dynamic>{
+                                            'yapiId': yapiId,
+                                            'kisiId': kisiId,
+                                          },
+                                        );
+                                    final bSayi =
+                                        (res['bolumSayisi'] as num?)?.toInt() ??
+                                        0;
+                                    final borc =
+                                        (res['toplamAcikBorcKurus'] as num?)
+                                            ?.toInt() ??
+                                        0;
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Aktif bölüm: $bSayi · Toplam açık borç: ${formatKurusTL(borc)}',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.apartment_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Çoklu Bölüm Özeti'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final ctrl = TextEditingController();
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text(
+                                        'Telefon Güncelle & Eski Davetleri İptal Et',
+                                      ),
+                                      content: TextField(
+                                        controller: ctrl,
+                                        keyboardType: TextInputType.phone,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Yeni Telefon (+90...)',
+                                          prefixText: '+90 ',
+                                        ),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Vazgeç'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Güncelle'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  final raw = ctrl.text.trim();
+                                  ctrl.dispose();
+                                  final e164 = normalizeTelefonE164('+90$raw');
+                                  if (ok != true || e164 == null) return;
+                                  try {
+                                    final res = await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'telefonGuncelleDavetIptal',
+                                          body: <String, dynamic>{
+                                            'yapiId': yapiId,
+                                            'kisiId': kisiId,
+                                            'yeniTelefon': e164,
+                                          },
+                                        );
+                                    ref.invalidate(kisiDetayProvider(key));
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Güncellendi. İptal edilen eski davet: ${res['iptalEdilenDavet'] ?? 0}',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.phonelink_erase_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Tel Değiştir'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _duzenle(context, ref, kisi, key),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('Düzenle'),
+                              ),
+                            ],
                           ),
                         ],
                       ],

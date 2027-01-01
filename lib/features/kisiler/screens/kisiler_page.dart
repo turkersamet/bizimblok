@@ -7,6 +7,7 @@ import '../../../core/state/app_providers.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_state_views.dart';
+import '../../../core/widgets/global_top_bar_actions.dart';
 import '../../yapi/models/yapi_models.dart';
 import '../widgets/kisi_karti.dart';
 
@@ -129,6 +130,10 @@ class KisilerPage extends ConsumerWidget {
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.invalidate(kisilerOzetProvider(targetKey)),
           ),
+          GlobalTopBarActions(
+            activeYapiId: targetKey.isEmpty ? null : targetKey,
+          ),
+          GlobalTopBarActions(activeYapiId: targetKey.isEmpty ? null : targetKey),
         ],
       ),
       body: SafeArea(

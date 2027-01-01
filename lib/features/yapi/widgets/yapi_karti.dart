@@ -131,7 +131,7 @@ class YapiKarti extends StatelessWidget {
                       children: [
                         if (yapi.gecikmisAlacakKurus > 0)
                           Text(
-                            'Alacak: ${formatKurusTL(yapi.gecikmisAlacakKurus)}',
+                            formatKurusTL(yapi.gecikmisAlacakKurus),
                             style: AppTypography.money(
                               c.dangerText,
                               size: 13.5,

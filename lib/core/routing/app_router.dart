@@ -27,6 +27,13 @@ import '../../features/operasyon/screens/operasyon_page.dart';
 import '../../features/operasyon/screens/ozet_rapor_page.dart';
 import '../../features/operasyon/screens/raporlar_page.dart';
 import '../../features/operasyon/screens/yasal_metin_page.dart';
+import '../../features/paneller/arsiv_panel_page.dart';
+import '../../features/paneller/avukat_panel_page.dart';
+import '../../features/paneller/denetci_panel_page.dart';
+import '../../features/paneller/personel_panel_page.dart';
+import '../../features/paneller/sakin_panel_page.dart';
+import '../../features/paneller/tedarikci_panel_page.dart';
+import '../../features/paneller/temsilci_panel_page.dart';
 import '../../features/sistem/screens/bildirim_kuyrugu_page.dart';
 import '../../features/sistem/screens/organizasyon_panel_page.dart';
 import '../../features/sistem/screens/sistem_izleme_page.dart';
@@ -42,6 +49,7 @@ import '../../features/yapi/screens/yapilar_page.dart';
 import '../screens/status_pages.dart';
 import '../state/app_providers.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/global_top_bar_actions.dart';
 import 'route_paths.dart';
 
 /// `GoRouter`'ı yeniden oluşturmadan (initialLocation sıfırlamadan)
@@ -50,15 +58,94 @@ class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen<bool>(updateRequiredProvider, (_, _) => notifyListeners());
     ref.listen<bool>(maintenanceModeProvider, (_, _) => notifyListeners());
-    ref.listen<AuthSessionState>(
-      authSessionProvider,
-      (_, _) => notifyListeners(),
-    );
+    ref.listen<AuthSessionState>(authSessionProvider, (prev, next) {
+      if (prev?.isAuthenticated != next.isAuthenticated ||
+          prev?.isSistemYoneticisi != next.isSistemYoneticisi) {
+        notifyListeners();
+      }
+    });
+    ref.listen<AsyncValue<KullaniciBaglamOzeti>>(kullaniciBaglamProvider, (
+      prev,
+      next,
+    ) {
+      final p = prev?.value;
+      final n = next.value;
+      if (p?.kisiId != n?.kisiId ||
+          p?.isSistemYoneticisi != n?.isSistemYoneticisi ||
+          p?.homeRoute != n?.homeRoute) {
+        notifyListeners();
+      }
+    });
   }
 }
 
-/// Uygulama içi tüm ana ekranları saran kalıcı sol navigasyon çubuğu.
-class _WorkspaceShell extends StatelessWidget {
+bool _canAccessRoute(String location, KullaniciBaglamOzeti baglam) {
+  if (baglam.isSistemYoneticisi) return true;
+  if (location.startsWith('/hesap') || location == RoutePaths.bildirimler) {
+    return true;
+  }
+  if (location.startsWith('/sistem')) {
+    return false;
+  }
+  if (location.startsWith('/panel/sakin')) {
+    return baglam.hasAnySakinRol;
+  }
+  if (location.startsWith('/panel/avukat')) {
+    return baglam.hasAnyAvukat;
+  }
+  if (location.startsWith('/panel/tedarikci')) {
+    return baglam.hasAnyTedarikci;
+  }
+  if (location.startsWith('/panel/personel')) {
+    return baglam.hasAnyPersonel;
+  }
+  if (location.startsWith('/panel/denetci')) {
+    return baglam.hasAnyDenetci;
+  }
+  if (location.startsWith('/panel/temsilci')) {
+    return baglam.hasAnyTemsilci;
+  }
+  if (location.startsWith('/panel/arsiv')) {
+    return baglam.hasAnyGecmisYonetici;
+  }
+  // Yönetici ekranları (/yapilar, /kisiler, /yapi/:id/*)
+  if (location == RoutePaths.yapilar || location == RoutePaths.yapiYeni) {
+    return baglam.hasAnyYonetici;
+  }
+  if (location.startsWith('/kisiler') || location.startsWith('/kisi/')) {
+    return baglam.hasAnyYonetici;
+  }
+  if (location.startsWith('/yapi/')) {
+    final segs = Uri.parse(location).pathSegments;
+    final yapiId = segs.length >= 2 ? segs[1] : null;
+    if (location.contains('/sakin-bakiye')) {
+      return baglam.isSakinFinansYetkili || baglam.hasAnyYonetici;
+    }
+    if (location.contains('/davalar')) {
+      return baglam.hasAnyYonetici || baglam.hasAnyAvukat;
+    }
+    if (location.contains('/ozet-rapor')) {
+      return baglam.hasAnyYonetici ||
+          baglam.hasAnyDenetci ||
+          baglam.hasAnyTemsilci;
+    }
+    if (location.contains('/operasyon')) {
+      return baglam.hasAnyYonetici ||
+          baglam.hasAnyDenetci ||
+          baglam.hasAnyTemsilci ||
+          baglam.hasAnyPersonel ||
+          baglam.hasAnyTedarikci ||
+          baglam.hasAnySakinRol;
+    }
+    final yb = baglam.yapiBul(yapiId);
+    if (yb != null && yb.isYonetici) return true;
+    return baglam.hasAnyYonetici;
+  }
+  return true;
+}
+
+/// Uygulama içi tüm ana ekranları saran rol bazlı kalıcı sol navigasyon kabuğu.
+class _WorkspaceShell extends ConsumerWidget {
   const _WorkspaceShell({required this.location, required this.child});
 
   final String location;
@@ -72,114 +159,332 @@ class _WorkspaceShell extends StatelessWidget {
     return Uri.parse(location).queryParameters['yapiId'];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final activeYapiId = _extractYapiId();
+  List<AppNavItem> _buildNavItems(
+    String? yapiId,
+    KullaniciBaglamOzeti? baglam,
+  ) {
+    final isSistem = baglam?.isSistemYoneticisi ?? false;
+    final hasAnyYon = baglam?.hasAnyYonetici ?? false;
+    final inPanel = location.startsWith('/panel/');
 
-    final items = <AppNavItem>[
-      const AppNavItem(
-        label: 'Yapılarım',
-        icon: Icons.apartment_outlined,
-        selectedIcon: Icons.apartment,
-        route: RoutePaths.yapilar,
-      ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Finans & Kasa',
-          icon: Icons.account_balance_wallet_outlined,
-          selectedIcon: Icons.account_balance_wallet,
-          route: '/yapi/$activeYapiId/finans',
+    // Özel rol panellerinde yalnızca ilgili rolün sade menüsü gösterilir.
+    if (inPanel) {
+      final items = <AppNavItem>[];
+      if (location.startsWith('/panel/sakin')) {
+        items.add(
+          const AppNavItem(
+            label: 'Sakin Panelim',
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home,
+            route: RoutePaths.panelSakin,
+          ),
+        );
+      } else if (location.startsWith('/panel/avukat')) {
+        items.add(
+          const AppNavItem(
+            label: 'Dava Dosyalarım',
+            icon: Icons.gavel_outlined,
+            selectedIcon: Icons.gavel,
+            route: RoutePaths.panelAvukat,
+          ),
+        );
+      } else if (location.startsWith('/panel/tedarikci')) {
+        items.add(
+          const AppNavItem(
+            label: 'İş Emirlerim',
+            icon: Icons.handyman_outlined,
+            selectedIcon: Icons.handyman,
+            route: RoutePaths.panelTedarikci,
+          ),
+        );
+      } else if (location.startsWith('/panel/personel')) {
+        items.add(
+          const AppNavItem(
+            label: 'Görev Panelim',
+            icon: Icons.badge_outlined,
+            selectedIcon: Icons.badge,
+            route: RoutePaths.panelPersonel,
+          ),
+        );
+      } else if (location.startsWith('/panel/denetci')) {
+        items.add(
+          const AppNavItem(
+            label: 'Denetim Paneli',
+            icon: Icons.fact_check_outlined,
+            selectedIcon: Icons.fact_check,
+            route: RoutePaths.panelDenetci,
+          ),
+        );
+      } else if (location.startsWith('/panel/temsilci')) {
+        items.add(
+          const AppNavItem(
+            label: 'Blok Özeti',
+            icon: Icons.groups_outlined,
+            selectedIcon: Icons.groups,
+            route: RoutePaths.panelTemsilci,
+          ),
+        );
+      } else if (location.startsWith('/panel/arsiv')) {
+        items.add(
+          const AppNavItem(
+            label: 'Dönem Arşivi',
+            icon: Icons.history_outlined,
+            selectedIcon: Icons.history,
+            route: RoutePaths.panelArsiv,
+          ),
+        );
+      }
+      if (hasAnyYon) {
+        items.add(
+          const AppNavItem(
+            label: 'Yönetici Paneli',
+            icon: Icons.apartment_outlined,
+            selectedIcon: Icons.apartment,
+            route: RoutePaths.yapilar,
+          ),
+        );
+      }
+      items.add(
+        const AppNavItem(
+          label: 'Profil',
+          icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          route: '/hesap/profil',
         ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Periyodik',
-          icon: Icons.autorenew_outlined,
-          selectedIcon: Icons.autorenew,
-          route: '/yapi/$activeYapiId/periyodik-sablonlar',
+      );
+      return items;
+    }
+
+    // FAIL-CLOSED: Bağlam bilinmiyorsa yönetici menüsü AÇILMAZ.
+    final yapiBaglam = baglam?.yapiBul(yapiId);
+    final isYonetici = yapiBaglam != null
+        ? (yapiBaglam.isYonetici || isSistem)
+        : hasAnyYon;
+    final isSakinOnly = yapiBaglam?.isSakinOnly ?? false;
+    final isDenetci = yapiBaglam?.isDenetci ?? false;
+    final isTemsilci = yapiBaglam?.isTemsilci ?? false;
+    final isMalikOrKiraci = yapiBaglam?.isMalikOrKiraci ?? false;
+    final isPersonel = yapiBaglam?.isPersonel ?? false;
+    final isGuvenlik = yapiBaglam?.isGuvenlikOrDanisma ?? false;
+    final isAvukat = yapiBaglam?.isAvukat ?? false;
+    final isTedarikci = yapiBaglam?.isTedarikci ?? false;
+
+    final items = <AppNavItem>[];
+    if (isYonetici) {
+      items.add(
+        const AppNavItem(
+          label: 'Yapılarım',
+          icon: Icons.apartment_outlined,
+          selectedIcon: Icons.apartment,
+          route: RoutePaths.yapilar,
         ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Transfer',
-          icon: Icons.swap_horiz_outlined,
-          selectedIcon: Icons.swap_horiz,
-          route: '/yapi/$activeYapiId/avans-havuzu',
+      );
+    }
+
+    if (yapiId != null) {
+      if (isYonetici) {
+        items.addAll([
+          AppNavItem(
+            label: 'Özet',
+            icon: Icons.dashboard_outlined,
+            selectedIcon: Icons.dashboard,
+            route: '/yapi/$yapiId',
+          ),
+          AppNavItem(
+            label: 'Aidat & Borç',
+            icon: Icons.account_balance_wallet_outlined,
+            selectedIcon: Icons.account_balance_wallet,
+            route: '/yapi/$yapiId/finans',
+          ),
+          AppNavItem(
+            label: 'Tahsilat',
+            icon: Icons.receipt_long_outlined,
+            selectedIcon: Icons.receipt_long,
+            route: '/yapi/$yapiId/odeme-bildirimleri',
+          ),
+          AppNavItem(
+            label: 'Duyuru & Talep',
+            icon: Icons.assignment_outlined,
+            selectedIcon: Icons.assignment,
+            route: '/yapi/$yapiId/operasyon',
+          ),
+          AppNavItem(
+            label: 'Kişiler',
+            icon: Icons.people_outline,
+            selectedIcon: Icons.people,
+            route: '/kisiler?yapiId=$yapiId',
+          ),
+          AppNavItem(
+            label: 'Raporlar',
+            icon: Icons.description_outlined,
+            selectedIcon: Icons.description,
+            route: '/yapi/$yapiId/raporlar',
+          ),
+          // Katlanabilir "Gelişmiş" Grubu
+          AppNavItem(
+            label: 'Periyodik',
+            icon: Icons.autorenew_outlined,
+            selectedIcon: Icons.autorenew,
+            route: '/yapi/$yapiId/periyodik-sablonlar',
+            advanced: true,
+          ),
+          AppNavItem(
+            label: 'Avans & Transfer',
+            icon: Icons.swap_horiz_outlined,
+            selectedIcon: Icons.swap_horiz,
+            route: '/yapi/$yapiId/avans-havuzu',
+            advanced: true,
+          ),
+          AppNavItem(
+            label: 'Banka Eşleştirme',
+            icon: Icons.account_balance_outlined,
+            selectedIcon: Icons.account_balance,
+            route: '/yapi/$yapiId/banka-eslestirme',
+            advanced: true,
+          ),
+          AppNavItem(
+            label: 'Dava & İcra',
+            icon: Icons.gavel_outlined,
+            selectedIcon: Icons.gavel,
+            route: '/yapi/$yapiId/davalar',
+            advanced: true,
+          ),
+          AppNavItem(
+            label: 'Davetler',
+            icon: Icons.person_add_outlined,
+            selectedIcon: Icons.person_add,
+            route: '/yapi/$yapiId/davetler',
+            advanced: true,
+          ),
+          AppNavItem(
+            label: 'Yapı Ayarları',
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
+            route: '/yapi/$yapiId/ayarlar',
+            advanced: true,
+          ),
+        ]);
+      } else if (isDenetci || isTemsilci) {
+        items.addAll([
+          AppNavItem(
+            label: 'Özet Rapor',
+            icon: Icons.analytics_outlined,
+            selectedIcon: Icons.analytics,
+            route: '/yapi/$yapiId/ozet-rapor',
+          ),
+          AppNavItem(
+            label: 'Talep & Duyuru',
+            icon: Icons.assignment_outlined,
+            selectedIcon: Icons.assignment,
+            route: '/yapi/$yapiId/operasyon',
+          ),
+        ]);
+      } else if (isAvukat) {
+        items.addAll([
+          AppNavItem(
+            label: 'Dava & İcra',
+            icon: Icons.gavel_outlined,
+            selectedIcon: Icons.gavel,
+            route: '/yapi/$yapiId/davalar',
+          ),
+        ]);
+      } else if (isTedarikci) {
+        items.addAll([
+          AppNavItem(
+            label: 'İş Emirlerim',
+            icon: Icons.handyman_outlined,
+            selectedIcon: Icons.handyman,
+            route: '/yapi/$yapiId/operasyon',
+          ),
+        ]);
+      } else if (isPersonel) {
+        items.addAll([
+          AppNavItem(
+            label: isGuvenlik ? 'Kapı & Plaka' : 'Görevlerim',
+            icon: isGuvenlik
+                ? Icons.security_outlined
+                : Icons.task_alt_outlined,
+            selectedIcon: isGuvenlik ? Icons.security : Icons.task_alt,
+            route: '/yapi/$yapiId/operasyon',
+          ),
+        ]);
+      } else if (isMalikOrKiraci || isSakinOnly) {
+        if (isMalikOrKiraci) {
+          items.add(
+            AppNavItem(
+              label: 'Borcum & Ödeme',
+              icon: Icons.account_balance_wallet_outlined,
+              selectedIcon: Icons.account_balance_wallet,
+              route: '/yapi/$yapiId/sakin-bakiye',
+            ),
+          );
+        }
+        items.add(
+          AppNavItem(
+            label: 'Duyuru & Talep',
+            icon: Icons.campaign_outlined,
+            selectedIcon: Icons.campaign,
+            route: '/yapi/$yapiId/operasyon',
+          ),
+        );
+      }
+    } else if (isYonetici) {
+      items.add(
+        const AppNavItem(
+          label: 'Kişiler',
+          icon: Icons.people_outline,
+          selectedIcon: Icons.people,
+          route: RoutePaths.kisiler,
         ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Banka',
-          icon: Icons.account_balance_outlined,
-          selectedIcon: Icons.account_balance,
-          route: '/yapi/$activeYapiId/banka-eslestirme',
+      );
+    }
+
+    if (baglam?.isSistemYoneticisi ?? false) {
+      items.add(
+        const AppNavItem(
+          label: 'Sistem Paneli',
+          icon: Icons.monitor_heart_outlined,
+          selectedIcon: Icons.monitor_heart,
+          route: '/sistem/izleme',
+          advanced: true,
         ),
-      AppNavItem(
-        label: 'Kişiler',
-        icon: Icons.people_outline,
-        selectedIcon: Icons.people,
-        route: activeYapiId != null
-            ? '/kisiler?yapiId=$activeYapiId'
-            : RoutePaths.kisiler,
-      ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Ödemeler',
-          icon: Icons.receipt_long_outlined,
-          selectedIcon: Icons.receipt_long,
-          route: '/yapi/$activeYapiId/odeme-bildirimleri',
-        ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Operasyon',
-          icon: Icons.assignment_outlined,
-          selectedIcon: Icons.assignment,
-          route: '/yapi/$activeYapiId/operasyon',
-        ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Davalar',
-          icon: Icons.gavel_outlined,
-          selectedIcon: Icons.gavel,
-          route: '/yapi/$activeYapiId/davalar',
-        ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Raporlar',
-          icon: Icons.description_outlined,
-          selectedIcon: Icons.description,
-          route: '/yapi/$activeYapiId/raporlar',
-        ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Davetler',
-          icon: Icons.person_add_outlined,
-          selectedIcon: Icons.person_add,
-          route: '/yapi/$activeYapiId/davetler',
-        ),
-      if (activeYapiId != null)
-        AppNavItem(
-          label: 'Ayarlar',
-          icon: Icons.settings_outlined,
-          selectedIcon: Icons.settings,
-          route: '/yapi/$activeYapiId/ayarlar',
-        ),
+      );
+    }
+
+    items.add(
       const AppNavItem(
         label: 'Profil',
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
         route: '/hesap/profil',
       ),
-    ];
+    );
+    return items;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeYapiId = _extractYapiId();
+    final baglam = ref.watch(kullaniciBaglamProvider).value;
+    final isOffline = ref.watch(offlineModeProvider);
+    final items = _buildNavItems(activeYapiId, baglam);
 
     var selectedIndex = 0;
     for (var i = 0; i < items.length; i++) {
       final routePath = Uri.parse(items[i].route).path;
       if (location == routePath ||
-          (routePath != RoutePaths.yapilar && location.startsWith(routePath))) {
+          (routePath != RoutePaths.yapilar &&
+              routePath != '/yapi/$activeYapiId' &&
+              location.startsWith(routePath))) {
         selectedIndex = i;
         break;
       }
     }
 
     return AppShell(
+      isOffline: isOffline,
+      onOpenSearch: () =>
+          showGlobalSearchDialog(context, activeYapiId: activeYapiId),
       items: items,
       selectedIndex: selectedIndex,
       onSelect: (index) {
@@ -217,12 +522,20 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         return location == RoutePaths.bakim ? null : RoutePaths.bakim;
       }
 
+      final baglamAsync = ref.read(kullaniciBaglamProvider);
+      final baglam = baglamAsync.value;
+      final hasLoadedBaglam =
+          baglamAsync.hasValue &&
+          baglam != null &&
+          ((baglam.kisiId != null && baglam.kisiId!.isNotEmpty) ||
+              baglam.yapilar.isNotEmpty ||
+              baglam.isSistemYoneticisi);
+
       if (session.isAuthenticated &&
           (location == RoutePaths.giris || location == RoutePaths.kayit)) {
         final target = session.redirectAfterLogin;
-        return (target != null && target.isNotEmpty)
-            ? target
-            : RoutePaths.yapilar;
+        if (target != null && target.isNotEmpty) return target;
+        return hasLoadedBaglam ? baglam.homeRoute : RoutePaths.yapilar;
       }
 
       if (RoutePaths.isPublicPath(location)) {
@@ -232,6 +545,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (!session.isAuthenticated) {
         ref.read(authSessionProvider.notifier).saveRedirect(location);
         return RoutePaths.giris;
+      }
+
+      if (hasLoadedBaglam && !_canAccessRoute(location, baglam)) {
+        final target = baglam.homeRoute;
+        return target == location ? null : target;
       }
 
       return null;
@@ -317,6 +635,34 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) =>
             _WorkspaceShell(location: state.uri.toString(), child: child),
         routes: <RouteBase>[
+          GoRoute(
+            path: RoutePaths.panelSakin,
+            builder: (context, state) => const SakinPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelAvukat,
+            builder: (context, state) => const AvukatPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelTedarikci,
+            builder: (context, state) => const TedarikciPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelPersonel,
+            builder: (context, state) => const PersonelPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelDenetci,
+            builder: (context, state) => const DenetciPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelTemsilci,
+            builder: (context, state) => const TemsilciPanelPage(),
+          ),
+          GoRoute(
+            path: RoutePaths.panelArsiv,
+            builder: (context, state) => const ArsivPanelPage(),
+          ),
           GoRoute(
             path: RoutePaths.yapilar,
             builder: (context, state) => const YapilarPage(),

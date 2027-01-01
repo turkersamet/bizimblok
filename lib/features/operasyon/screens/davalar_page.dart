@@ -32,6 +32,91 @@ class DavalarPage extends ConsumerWidget {
 
   final String? yapiId;
 
+  Future<void> _openDurusmaEkle(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> dava,
+  ) async {
+    final baslikCtrl = TextEditingController();
+    final tarihCtrl = TextEditingController(
+      text: DateTime.now()
+          .add(const Duration(days: 14))
+          .toIso8601String()
+          .split('T')
+          .first,
+    );
+    final notCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Duruşma / Süre Notu'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: tarihCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Tarih (YYYY-AA-GG)',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: baslikCtrl,
+              decoration: const InputDecoration(labelText: 'Başlık'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: notCtrl,
+              decoration: const InputDecoration(labelText: 'Not (Opsiyonel)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    final baslik = baslikCtrl.text.trim();
+    final tarih = tarihCtrl.text.trim();
+    final notMetni = notCtrl.text.trim();
+    baslikCtrl.dispose();
+    tarihCtrl.dispose();
+    notCtrl.dispose();
+    if (ok != true || baslik.isEmpty || tarih.isEmpty) return;
+    try {
+      await ref
+          .read(apiClientProvider)
+          .callRpc(
+            'davaDurusmaEkle',
+            body: <String, dynamic>{
+              'yapiId': key,
+              'davaId': dava['id'],
+              'tarih': tarih,
+              'baslik': baslik,
+              'notMetni': notMetni.isEmpty ? null : notMetni,
+            },
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Duruşma / süre notu kaydedildi.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
   Future<void> _yeniDava(BuildContext context, WidgetRef ref) async {
     final targetYapi = yapiId ?? '';
     if (targetYapi.isEmpty) return;
@@ -352,6 +437,63 @@ class DavalarPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(key.isEmpty ? 'Avukat Portalı' : 'Davalar & İcra'),
+        actions: [
+          IconButton(
+            tooltip: 'Müteselsil & Devir Özeti',
+            icon: const Icon(Icons.balance_outlined),
+            onPressed: () async {
+              try {
+                final res = await ref
+                    .read(apiClientProvider)
+                    .callRpc(
+                      'avukatMuteselsilVeHissedarOzeti',
+                      body: <String, dynamic>{'yapiId': key, 'bolumId': ''},
+                    );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Malik: ${res['aktifMalikSayisi']} · Kiracı: ${res['aktifKiraciSayisi']} · '
+                      'Müteselsil: ${res['muteselsilSorumlulukVarMi'] == true ? 'Var' : 'Yok'} · '
+                      'Devir: ${res['gecmisDevirSayisi']}',
+                    ),
+                  ),
+                );
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+                }
+              }
+            },
+          ),
+          IconButton(
+            tooltip: 'Çoklu Site Dosya Özeti',
+            icon: const Icon(Icons.gavel_outlined),
+            onPressed: () async {
+              try {
+                final res = await ref
+                    .read(apiClientProvider)
+                    .callRpc('avukatCokluSiteOzeti');
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Açık dosya: ${res['toplamAcikDava']} · Kapanan: ${res['toplamKapaliDava']}',
+                    ),
+                  ),
+                );
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+                }
+              }
+            },
+          ),
+        ],
       ),
       body: SafeArea(
         child: asyncList.when(
@@ -416,12 +558,485 @@ class DavalarPage extends ConsumerWidget {
                             style: AppTypography.meta(c.secondaryText),
                           ),
                         ],
+                        const SizedBox(height: AppSpacing.xs),
+                        // Aşama stepper çipleri (§6.9)
+                        Wrap(
+                          spacing: AppSpacing.xxs,
+                          runSpacing: AppSpacing.xxs,
+                          children: [
+                            for (final s in const [
+                              ('hazirlik', 'İhtar'),
+                              ('acildi', 'İcra'),
+                              ('teblig', 'Tebliğ'),
+                              ('itiraz', 'İtiraz'),
+                              ('tahsilEdildi', 'Kapalı'),
+                            ])
+                              AppStatusChip(
+                                label: s.$2,
+                                tone: durum == s.$1
+                                    ? AppStatusTone.info
+                                    : AppStatusTone.neutral,
+                              ),
+                          ],
+                        ),
                         if (key.isNotEmpty)
                           Wrap(
                             spacing: AppSpacing.xs,
                             runSpacing: AppSpacing.xxs,
                             alignment: WrapAlignment.end,
                             children: [
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _openDurusmaEkle(context, ref, d),
+                                icon: const Icon(
+                                  Icons.event_note_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Duruşma / Süre'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  String asama =
+                                      (d['hukuki_asama'] as String?) ??
+                                      'ihtarname';
+                                  String kat =
+                                      (d['dava_kategorisi'] as String?) ??
+                                      'aidatIcra';
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => StatefulBuilder(
+                                      builder: (ctx, setDlg) => AlertDialog(
+                                        title: const Text('Aşama & Kategori'),
+                                        content: SingleChildScrollView(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              DropdownButtonFormField<String>(
+                                                initialValue: asama,
+                                                isExpanded: true,
+                                                decoration:
+                                                    const InputDecoration(
+                                                      labelText: 'Hukuki Aşama',
+                                                    ),
+                                                items: const [
+                                                  DropdownMenuItem(
+                                                    value: 'ihtarname',
+                                                    child: Text('İhtarname'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'icraTakibi',
+                                                    child: Text('İcra Takibi'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'odemeEmriTeblig',
+                                                    child: Text(
+                                                      'Ödeme Emri Tebliğ',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'itiraz',
+                                                    child: Text('İtiraz'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value:
+                                                        'itirazinIptaliDavasi',
+                                                    child: Text(
+                                                      'İtirazın İptali Davası',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'kesinlesme',
+                                                    child: Text('Kesinleşme'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'hacizSatis',
+                                                    child: Text(
+                                                      'Haciz / Satış',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'tahsilat',
+                                                    child: Text('Tahsilat'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'kapamaSulhFeragat',
+                                                    child: Text(
+                                                      'Kapama / Sulh / Feragat',
+                                                    ),
+                                                  ),
+                                                ],
+                                                onChanged: (v) {
+                                                  if (v != null) {
+                                                    setDlg(() => asama = v);
+                                                  }
+                                                },
+                                              ),
+                                              const SizedBox(
+                                                height: AppSpacing.xs,
+                                              ),
+                                              DropdownButtonFormField<String>(
+                                                initialValue: kat,
+                                                isExpanded: true,
+                                                decoration:
+                                                    const InputDecoration(
+                                                      labelText:
+                                                          'Dava Kategorisi',
+                                                    ),
+                                                items: const [
+                                                  DropdownMenuItem(
+                                                    value: 'aidatIcra',
+                                                    child: Text('Aidat / İcra'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'ortakAlanMudahale',
+                                                    child: Text(
+                                                      'Ortak Alana Müdahale',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'kacakYapiTadilat',
+                                                    child: Text(
+                                                      'Kaçak Yapı / Tadilat',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'komsulukHukuku',
+                                                    child: Text(
+                                                      'Komşuluk Hukuku',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'tedarikciAyipliIs',
+                                                    child: Text(
+                                                      'Tedarikçi Ayıplı İş',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'isciKidemIhbar',
+                                                    child: Text(
+                                                      'İşçi Kıdem / İhbar',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'sigortaRucu',
+                                                    child: Text('Sigorta Rücu'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'genelKurulIptal',
+                                                    child: Text(
+                                                      'Genel Kurul İptal',
+                                                    ),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'diger',
+                                                    child: Text('Diğer'),
+                                                  ),
+                                                ],
+                                                onChanged: (v) {
+                                                  if (v != null) {
+                                                    setDlg(() => kat = v);
+                                                  }
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: const Text('Vazgeç'),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: const Text('Kaydet'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                  if (ok != true || !context.mounted) return;
+                                  try {
+                                    await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'davaAsamaVeKategoriGuncelle',
+                                          body: <String, dynamic>{
+                                            'yapiId': key,
+                                            'davaId': d['id'],
+                                            'hukukiAsama': asama,
+                                            'davaKategorisi': kat,
+                                          },
+                                        );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Aşama ve kategori güncellendi.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.timeline_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Aşama / Tür'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final res = await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'avukatIkiZincirMasrafOzeti',
+                                          body: <String, dynamic>{
+                                            'yapiId': key,
+                                            'davaId': d['id'] ?? '',
+                                          },
+                                        );
+                                    if (!context.mounted) return;
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text(
+                                          'İki Zincir Masraf / Vekalet',
+                                        ),
+                                        content: Text(
+                                          'Avukata Ödeme Açık: ${formatKurusTL((res['avukataOdemeAcikKurus'] as num?)?.toInt() ?? 0)}\n'
+                                          'Avukata Ödeme Kapalı: ${formatKurusTL((res['avukataOdemeKapaliKurus'] as num?)?.toInt() ?? 0)}\n'
+                                          'Borçluya Yansıtılan Açık: ${formatKurusTL((res['borcluyaYansitilanAcikKurus'] as num?)?.toInt() ?? 0)}\n'
+                                          'Borçluya Yansıtılan Kapalı: ${formatKurusTL((res['borcluyaYansitilanKapaliKurus'] as num?)?.toInt() ?? 0)}',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(ctx),
+                                            child: const Text('Kapat'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.account_tree_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('2 Zincir'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  final ctrl = TextEditingController();
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text(
+                                        'Hukuki Görüş / İhtarname',
+                                      ),
+                                      content: TextField(
+                                        controller: ctrl,
+                                        maxLines: 3,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Görüş veya Şablon Notu',
+                                        ),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Vazgeç'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Kaydet'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  final text = ctrl.text.trim();
+                                  ctrl.dispose();
+                                  if (ok != true ||
+                                      text.isEmpty ||
+                                      !context.mounted) {
+                                    return;
+                                  }
+                                  try {
+                                    await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'avukatHukukiGorusKaydet',
+                                          body: <String, dynamic>{
+                                            'yapiId': key,
+                                            'tur': 'hukukiGorus',
+                                            'aciklama': text,
+                                          },
+                                        );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Hukuki görüş kaydedildi.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.gavel_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Görüş'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final res = await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'avukatVekaletDurumOzeti',
+                                          body: <String, dynamic>{
+                                            'yapiId': key,
+                                            'avukatKisiId':
+                                                d['avukat_kisi_id'] ?? '',
+                                          },
+                                        );
+                                    if (!context.mounted) return;
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('Vekalet Durumu'),
+                                        content: Text(
+                                          'Aktif Avukat Yetkisi: ${res['aktifAvukatYetkiSayisi'] ?? 0}\n'
+                                          'Korunan Geçmiş Dava: ${res['korunanGecmisDavaSayisi'] ?? 0}\n'
+                                          'Geçmiş Cari Koruma: ${res['gecmisCariKorumaGarantisi'] == true ? 'Aktif' : 'Pasif'}',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(ctx),
+                                            child: const Text('Kapat'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Vekalet'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  final ctrl = TextEditingController();
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text(
+                                        'Tebligat İletişim (Audit)',
+                                      ),
+                                      content: TextField(
+                                        controller: ctrl,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Borçlu Kişi ID',
+                                        ),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Vazgeç'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Sorgula'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  final kisiId = ctrl.text.trim();
+                                  ctrl.dispose();
+                                  if (ok != true ||
+                                      kisiId.isEmpty ||
+                                      !context.mounted) {
+                                    return;
+                                  }
+                                  try {
+                                    final res = await ref
+                                        .read(apiClientProvider)
+                                        .callRpc(
+                                          'avukatTebligatAdresiGetir',
+                                          body: <String, dynamic>{
+                                            'yapiId': key,
+                                            'kisiId': kisiId,
+                                          },
+                                        );
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${res['kisiAdi']}: ${res['maskeliIletisim']} (Audit loglandı)',
+                                        ),
+                                      ),
+                                    );
+                                  } on ApiException catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.userMessage)),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.contact_mail_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Tebligat'),
+                              ),
                               TextButton.icon(
                                 onPressed: () async {
                                   try {

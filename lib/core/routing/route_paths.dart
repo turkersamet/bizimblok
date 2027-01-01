@@ -61,9 +61,16 @@ abstract final class RoutePaths {
   static const String yapiBildirimSablonlari =
       '/yapi/:yapiId/bildirim-sablonlari';
 
-  // Kişiler & Portallar
+  // Kişiler & Rol Bazlı Paneller
   static const String kisiler = '/kisiler';
   static const String kisiDetay = '/kisi/:kisiId';
+  static const String panelSakin = '/panel/sakin';
+  static const String panelAvukat = '/panel/avukat';
+  static const String panelTedarikci = '/panel/tedarikci';
+  static const String panelPersonel = '/panel/personel';
+  static const String panelDenetci = '/panel/denetci';
+  static const String panelTemsilci = '/panel/temsilci';
+  static const String panelArsiv = '/panel/arsiv';
   static const String avukat = '/avukat';
   static const String sakinBakiye = '/sakin/bakiye';
   static const String sakinOdeme = '/sakin/odeme';

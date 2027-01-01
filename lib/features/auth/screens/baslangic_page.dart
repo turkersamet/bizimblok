@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_paths.dart';
+import '../../../core/state/app_providers.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../auth_repository.dart';
 import 'auth_card_scaffold.dart';
@@ -14,13 +16,32 @@ class BaslangicPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hesapTipi = ref.watch(kayitHesapTipiProvider);
+    final c = context.appColors;
+
     return AuthCardScaffold(
       title: 'Hoş Geldiniz',
-      subtitle:
-          'Devam etmek için bir yapı oluşturun veya davet koduyla katılın.',
+      subtitle: hesapTipi == 'profesyonel'
+          ? 'Profesyonel yönetim firmanız için ilk yapıyı kurun veya davetle katılın.'
+          : 'Devam etmek için bir yapı oluşturun veya davet koduyla katılın.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: AppRadius.controlBorder,
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Text(
+              'Kurulum tamamlandığında yapınız, varsayılan cüzdanlarınız '
+              '(teknik muhasebe + banka/nakit), dönem iskeletiniz ve otomatik '
+              'periyodik işler ekstra ayar gerektirmeden hazır olur.',
+              style: TextStyle(fontSize: 12.5, color: c.secondaryText),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           FilledButton.icon(
             onPressed: () => context.push(RoutePaths.yapiYeni),
             icon: const Icon(Icons.add_home_work_outlined),
@@ -75,13 +96,24 @@ class BaslangicPage extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          TextButton.icon(
-            onPressed: () async {
-              await ref.read(authRepositoryProvider).signOut();
-              if (context.mounted) context.go(RoutePaths.giris);
-            },
-            icon: const Icon(Icons.logout),
-            label: const Text('Çıkış Yap'),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: () => context.push(RoutePaths.hesapKvkkSilme),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Hesabımı Sil (KVKK)'),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await ref.read(authRepositoryProvider).signOut();
+                  if (context.mounted) context.go(RoutePaths.giris);
+                },
+                icon: const Icon(Icons.logout, size: 18),
+                label: const Text('Çıkış Yap'),
+              ),
+            ],
           ),
         ],
       ),

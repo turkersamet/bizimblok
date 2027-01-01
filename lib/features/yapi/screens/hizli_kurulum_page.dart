@@ -30,6 +30,13 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
 
   String _yapiTuru = 'apartman';
   bool _tumBloklariYonet = true;
+  final Set<int> _hariciBlokIndeksleri = <int>{};
+  bool _karmaDukkanVarMi = false;
+  bool _merkeziIsitmaVarMi = false;
+  bool _personelVarMi = false;
+  bool _guvenlikVarMi = false;
+  bool _ortakAlanVarMi = false;
+  bool _asansorVarMi = true;
   late String _idempotencyKey;
   bool _submitting = false;
   String? _errorText;
@@ -65,15 +72,34 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
 
   int get _parsedAidatKurus => parseTLToKurus(_aidatCtrl.text.trim()) ?? 0;
 
+  String _blokAdi(int index) =>
+      index <= 26 ? '${String.fromCharCode(64 + index)} Blok' : 'Blok $index';
+
+  int get _yonetilenBlokSayisi {
+    if (_yapiTuru != 'site') return 0;
+    if (_tumBloklariYonet) return _parsedBlokSayisi;
+    var count = 0;
+    for (var i = 1; i <= _parsedBlokSayisi; i++) {
+      if (!_hariciBlokIndeksleri.contains(i)) count++;
+    }
+    return count;
+  }
+
+  int get _hariciBlokSayisi {
+    if (_yapiTuru != 'site' || _tumBloklariYonet) return 0;
+    var count = 0;
+    for (var i = 1; i <= _parsedBlokSayisi; i++) {
+      if (_hariciBlokIndeksleri.contains(i)) count++;
+    }
+    return count;
+  }
+
   int get _toplamBolumSayisi => _yapiTuru == 'site'
-      ? (_tumBloklariYonet
-            ? (_parsedBlokSayisi > 0 ? _parsedBlokSayisi : 0) *
-                  (_parsedDaireSayisi > 0 ? _parsedDaireSayisi : 0)
-            : 0)
+      ? _yonetilenBlokSayisi * (_parsedDaireSayisi > 0 ? _parsedDaireSayisi : 0)
       : (_parsedDaireSayisi > 0 ? _parsedDaireSayisi : 0);
 
-  int get _aidatHedefSayisi => (_yapiTuru == 'site' && !_tumBloklariYonet)
-      ? (_parsedBlokSayisi > 0 ? _parsedBlokSayisi : 0)
+  int get _aidatHedefSayisi => _yapiTuru == 'site'
+      ? _toplamBolumSayisi + _hariciBlokSayisi
       : _toplamBolumSayisi;
 
   BigInt get _aylikToplamKurus =>
@@ -105,9 +131,24 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
               'tumBloklariYonet': _yapiTuru == 'site'
                   ? _tumBloklariYonet
                   : true,
+              'hariciBlokIndeksleri':
+                  (_yapiTuru == 'site' && !_tumBloklariYonet)
+                  ? (_hariciBlokIndeksleri
+                        .where((i) => i >= 1 && i <= _parsedBlokSayisi)
+                        .toList()
+                      ..sort())
+                  : const <int>[],
               'daireSayisi': _parsedDaireSayisi,
               'aidatKurus': _parsedAidatKurus,
               'iban': iban,
+              'ozellikler': <String, dynamic>{
+                'karmaDukkanVarMi': _karmaDukkanVarMi,
+                'merkeziIsitmaVarMi': _merkeziIsitmaVarMi,
+                'personelVarMi': _personelVarMi,
+                'guvenlikVarMi': _guvenlikVarMi,
+                'ortakAlanVarMi': _ortakAlanVarMi,
+                'asansorVarMi': _asansorVarMi,
+              },
             },
           );
 
@@ -159,13 +200,39 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Dengeli Kurulum Sihirbazı üst ilerleme göstergesi (§5.1)
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xxs,
+                          children: [
+                            for (final adim in const [
+                              '1. Yapı Tipi',
+                              '2. Bölümler & Yönetim',
+                              '3. Aidat & Hesap',
+                              '4. Hazır!',
+                            ])
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(adim),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        ClipRRect(
+                          borderRadius: AppRadius.pillBorder,
+                          child: const LinearProgressIndicator(
+                            value: 0.75,
+                            minHeight: 6,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
                         Text(
                           'Yapı Bilgileri',
                           style: AppTypography.screenTitle(c.brandText),
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          'Tek adımda eşit dağıtımlı 1 yıllık İşletme Projesi, cüzdan ve aylık aidat şablonu hazırlanır.',
+                          'Tek adımda eşit dağıtımlı 1 yıllık İşletme Projesi, cüzdan (genel gizli + kasa/banka) ve aylık aidat şablonu hazırlanır. Eklentiler, demirbaş ve resmi belgeleri sonra tamamlayabilirsiniz (rehberde hatırlatılacak).',
                           style: AppTypography.body(c.secondaryText),
                         ),
                         const SizedBox(height: AppSpacing.lg),
@@ -233,17 +300,67 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             value: _tumBloklariYonet,
-                            onChanged: (v) =>
-                                setState(() => _tumBloklariYonet = v),
+                            onChanged: (v) => setState(() {
+                              _tumBloklariYonet = v;
+                              if (v) {
+                                _hariciBlokIndeksleri.clear();
+                              } else {
+                                // Varsayılan: sadece işaretlenenler harici olur;
+                                // kullanıcı dilediğini kendi yönetiminde tutabilir.
+                                _hariciBlokIndeksleri
+                                  ..clear()
+                                  ..addAll(
+                                    List<int>.generate(
+                                      _parsedBlokSayisi.clamp(0, 50),
+                                      (i) => i + 1,
+                                    ),
+                                  );
+                              }
+                            }),
                             title: const Text(
                               'Tüm blokları da ben yönetiyorum',
                             ),
                             subtitle: Text(
                               _tumBloklariYonet
                                   ? 'Her blok için iç bölümler ve yöneticilik açılır.'
-                                  : 'Bloklar harici yönetim olarak eklenir; Site ↔ Blok aidatı cari olarak takip edilir.',
+                                  : 'Aşağıdan yalnızca harici yönetilen blokları seçin; seçilmeyen blokları siz yönetirsiniz.',
                             ),
                           ),
+                          if (!_tumBloklariYonet && _parsedBlokSayisi > 0) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Harici Yönetilen Blokları Seçin '
+                              '($_hariciBlokSayisi harici · $_yonetilenBlokSayisi sizde)',
+                              style: AppTypography.meta(c.secondaryText),
+                            ),
+                            const SizedBox(height: AppSpacing.xxs),
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                for (
+                                  var i = 1;
+                                  i <= _parsedBlokSayisi.clamp(0, 50);
+                                  i++
+                                )
+                                  FilterChip(
+                                    label: Text(
+                                      _hariciBlokIndeksleri.contains(i)
+                                          ? '${_blokAdi(i)} (Harici)'
+                                          : '${_blokAdi(i)} (Bende)',
+                                    ),
+                                    selected: _hariciBlokIndeksleri.contains(i),
+                                    onSelected: (secili) => setState(() {
+                                      if (secili) {
+                                        _hariciBlokIndeksleri.add(i);
+                                      } else {
+                                        _hariciBlokIndeksleri.remove(i);
+                                      }
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                         const SizedBox(height: AppSpacing.sm),
                         LayoutBuilder(
@@ -321,6 +438,59 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
                           },
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Yapı Özellikleri (Sonra değiştirilebilir)',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Seçimleriniz rehber ve modül önerilerini sadeleştirmek için kullanılır; resmi bilgiler, eklentiler ve muafiyetler "sonra tamamla" olarak rehberde bekler.',
+                          style: AppTypography.meta(c.secondaryText),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            FilterChip(
+                              label: const Text('Asansör'),
+                              selected: _asansorVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _asansorVarMi = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Dükkan / Karma'),
+                              selected: _karmaDukkanVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _karmaDukkanVarMi = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Merkezi Isıtma / Sayaç'),
+                              selected: _merkeziIsitmaVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _merkeziIsitmaVarMi = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Personel / Kapıcı'),
+                              selected: _personelVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _personelVarMi = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Güvenlik / Danışma'),
+                              selected: _guvenlikVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _guvenlikVarMi = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Ortak Alan (Havuz/Salon)'),
+                              selected: _ortakAlanVarMi,
+                              onSelected: (v) =>
+                                  setState(() => _ortakAlanVarMi = v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
                         // Canlı tutar önizleme kutusu
                         Container(
                           padding: AppSpacing.cardPadding,
@@ -338,10 +508,13 @@ class _HizliKurulumPageState extends ConsumerState<HizliKurulumPage> {
                               const SizedBox(height: AppSpacing.xxs),
                               Text(
                                 _yapiTuru == 'site'
-                                    ? (_tumBloklariYonet
-                                          ? '$_parsedBlokSayisi blok × $_parsedDaireSayisi bölüm = $_toplamBolumSayisi bölüm × ${formatKurusTL(_parsedAidatKurus)} = '
+                                    ? (_hariciBlokSayisi == 0
+                                          ? '$_yonetilenBlokSayisi blok × $_parsedDaireSayisi bölüm = $_toplamBolumSayisi bölüm × ${formatKurusTL(_parsedAidatKurus)} = '
                                                 '${formatKurusBigIntTL(_aylikToplamKurus)} / ay'
-                                          : '$_parsedBlokSayisi blok (Harici Yönetim) × ${formatKurusTL(_parsedAidatKurus)} = '
+                                          : _yonetilenBlokSayisi == 0
+                                          ? '$_hariciBlokSayisi blok (Harici Yönetim) × ${formatKurusTL(_parsedAidatKurus)} = '
+                                                '${formatKurusBigIntTL(_aylikToplamKurus)} / ay'
+                                          : '$_yonetilenBlokSayisi blok sizde ($_toplamBolumSayisi bölüm) + $_hariciBlokSayisi harici blok × ${formatKurusTL(_parsedAidatKurus)} = '
                                                 '${formatKurusBigIntTL(_aylikToplamKurus)} / ay')
                                     : '$_parsedDaireSayisi bölüm × ${formatKurusTL(_parsedAidatKurus)} = '
                                           '${formatKurusBigIntTL(_aylikToplamKurus)} / ay',

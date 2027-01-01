@@ -109,13 +109,24 @@ class GuvenlikPage extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Plaka Sorgula'),
-        content: TextField(
-          controller: ctrl,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'Plaka',
-            hintText: '34ABC123',
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: ctrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Plaka',
+                hintText: '34ABC123',
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'KVKK: Her sorgu denetim izinde kayıt altındadır.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -155,6 +166,141 @@ class GuvenlikPage extends ConsumerWidget {
     }
   }
 
+  Future<void> _openPersonelArac(
+    BuildContext context,
+    WidgetRef ref,
+    String tip,
+  ) async {
+    final c1 = TextEditingController();
+    final c2 = TextEditingController();
+    final c3 = TextEditingController();
+    final (title, l1, l2, l3) = switch (tip) {
+      'vardiya' => (
+        'Vardiya Devir Tutanağı',
+        'Devreden Adı',
+        'Devralan Adı',
+        'Açık Olaylar / Emanet Notu',
+      ),
+      'kargo' => (
+        'Kargo / Emanet Kaydı',
+        'Hedef Daire',
+        'Açıklama',
+        'Tür (kargo/emanet/kayipEsya)',
+      ),
+      'teknik' => (
+        'Teknik Ölçüm Kaydı',
+        'Alan (Kazan/Havuz/Trafo)',
+        'Ölçüm Tipi (Basınç/pH/Sıcaklık)',
+        'Değer',
+      ),
+      _ => ('Temizlik Stok Bildirimi', 'Malzeme Adı', 'Miktar Notu', ''),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: c1,
+              decoration: InputDecoration(labelText: l1),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: c2,
+              decoration: InputDecoration(labelText: l2),
+            ),
+            if (l3.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: c3,
+                decoration: InputDecoration(labelText: l3),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    final v1 = c1.text.trim();
+    final v2 = c2.text.trim();
+    final v3 = c3.text.trim();
+    c1.dispose();
+    c2.dispose();
+    c3.dispose();
+    if (ok != true || v1.isEmpty) return;
+    try {
+      final (rpc, body) = switch (tip) {
+        'onayli_misafir' => (
+          'guvenlikOnayliMisafirKaydet',
+          <String, dynamic>{
+            'yapiId': yapiId,
+            'daire': v1,
+            'misafirAdi': v2.isEmpty ? 'Misafir' : v2,
+            'plaka': v3.isEmpty ? null : v3,
+          },
+        ),
+        'vardiya' => (
+          'personelVardiyaDevirKaydet',
+          <String, dynamic>{
+            'yapiId': yapiId,
+            'devredenAdi': v1,
+            'devralanAdi': v2.isEmpty ? null : v2,
+            'acikOlaylar': v3.isEmpty ? null : v3,
+          },
+        ),
+        'kargo' => (
+          'kargoEmanetKaydet',
+          <String, dynamic>{
+            'yapiId': yapiId,
+            'hedefDaire': v1,
+            'aciklama': v2.isEmpty ? 'Kargo teslim' : v2,
+            'tur': v3 == 'emanet' || v3 == 'kayipEsya' ? v3 : 'kargo',
+          },
+        ),
+        'teknik' => (
+          'teknikOlcumKaydet',
+          <String, dynamic>{
+            'yapiId': yapiId,
+            'alan': v1,
+            'olcumTipi': v2.isEmpty ? 'Kontrol' : v2,
+            'deger': v3.isEmpty ? 'Normal' : v3,
+          },
+        ),
+        _ => (
+          'temizlikStokBildir',
+          <String, dynamic>{
+            'yapiId': yapiId,
+            'malzemeAdi': v1,
+            'miktarNotu': v2.isEmpty ? null : v2,
+          },
+        ),
+      };
+      await ref.read(apiClientProvider).callRpc(rpc, body: body);
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Kayıt oluşturuldu.')));
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.userMessage)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.appColors;
@@ -165,6 +311,29 @@ class GuvenlikPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Güvenlik & Ziyaretçi'),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Personel & Güvenlik Araçları',
+            onSelected: (v) => _openPersonelArac(context, ref, v),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'onayli_misafir',
+                child: Text('Önceden Onaylı Misafir'),
+              ),
+              PopupMenuItem(
+                value: 'vardiya',
+                child: Text('Vardiya Devir Tutanağı'),
+              ),
+              PopupMenuItem(
+                value: 'kargo',
+                child: Text('Kargo / Emanet Kaydı'),
+              ),
+              PopupMenuItem(value: 'teknik', child: Text('Teknik Ölçüm Kaydı')),
+              PopupMenuItem(
+                value: 'stok',
+                child: Text('Temizlik Stok Bildirimi'),
+              ),
+            ],
+          ),
           IconButton(
             tooltip: 'Plaka Sorgula',
             icon: const Icon(Icons.search),

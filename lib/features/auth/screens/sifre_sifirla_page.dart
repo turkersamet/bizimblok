@@ -21,6 +21,8 @@ class _SifreSifirlaPageState extends ConsumerState<SifreSifirlaPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
   bool _sent = false;
+  bool _loading = false;
+  String? _errorText;
 
   @override
   void dispose() {
@@ -30,10 +32,27 @@ class _SifreSifirlaPageState extends ConsumerState<SifreSifirlaPage> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    await ref
-        .read(authRepositoryProvider)
-        .sendPasswordResetEmail(_emailCtrl.text.trim());
-    if (mounted) setState(() => _sent = true);
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .sendPasswordResetEmail(_emailCtrl.text.trim());
+      if (mounted) setState(() => _sent = true);
+    } catch (e) {
+      debugPrint('Şifre sıfırlama hatası: $e');
+      if (mounted) {
+        setState(
+          () => _errorText =
+              'Sıfırlama bağlantısı şu an gönderilemedi. İnternet bağlantınızı '
+              'kontrol edip tekrar deneyin.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -54,9 +73,21 @@ class _SifreSifirlaPageState extends ConsumerState<SifreSifirlaPage> {
                     color: c.successContainer,
                     borderRadius: AppRadius.controlBorder,
                   ),
-                  child: Text(
-                    'Eğer hesap mevcutsa şifre sıfırlama bağlantısı gönderildi.',
-                    style: TextStyle(color: c.successText),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Eğer hesap mevcutsa şifre sıfırlama bağlantısı gönderildi.',
+                        style: TextStyle(color: c.successText),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Güvenlik için yeni şifrenizle giriş yaptıktan sonra '
+                        'Profil → Güvenlik ekranından diğer cihazlardaki '
+                        'oturumlarınızı kapatabilirsiniz.',
+                        style: TextStyle(fontSize: 12.5, color: c.successText),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -71,6 +102,20 @@ class _SifreSifirlaPageState extends ConsumerState<SifreSifirlaPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_errorText != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: c.dangerContainer,
+                        borderRadius: AppRadius.controlBorder,
+                      ),
+                      child: Text(
+                        _errorText!,
+                        style: TextStyle(color: c.dangerText),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   TextFormField(
                     controller: _emailCtrl,
                     keyboardType: TextInputType.emailAddress,
@@ -84,8 +129,14 @@ class _SifreSifirlaPageState extends ConsumerState<SifreSifirlaPage> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FilledButton(
-                    onPressed: _submit,
-                    child: const Text('Bağlantı Gönder'),
+                    onPressed: _loading ? null : _submit,
+                    child: _loading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Bağlantı Gönder'),
                   ),
                 ],
               ),

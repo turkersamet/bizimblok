@@ -17,6 +17,8 @@
 | [06-ui-screens-ux.md](./06-ui-screens-ux.md) | Mobile-first kurallar, evrensel kolay kullanım ilkeleri, ekran envanteri, `RoutePaths`, Auth Guard, widget sözleşmeleri, form kuralları ve kritik akışlar |
 | [07-ops-testing-release.md](./07-ops-testing-release.md) | Ortam değişkenleri, migration/rollback, observability, DR/KMS, otomatik test paketi, feature flag / kill-switch, Go/No-Go ve runbook listesi |
 | [08-mvp-roadmap.md](./08-mvp-roadmap.md) | Aşama 0 iskeletinden Faz 1, Faz 1.1, Faz 2, Faz 3, Faz 4 ve Go/No-Go kapısına kadar uçtan uca uygulama yol haritası |
+| [09-use-cases.md](./09-use-cases.md) | İdeal KMK muhatabı açısından tüm kullanıcı tiplerinin en basitten en karmaşığa uçtan uca kullanım senaryoları (checkbox takip listesi) |
+| [10-ideal-ui-architecture.md](./10-ideal-ui-architecture.md) | Tüm kullanım senaryolarını bütüncül karşılayan ideal arayüz mimarisi, rol bazlı dashboard yerleşimleri, widget anatomisi ve kullanım mantığı |
 
 ---
 

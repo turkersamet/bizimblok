@@ -287,6 +287,38 @@ class BildirimKuyruguPage extends ConsumerWidget {
                     label: const Text('Kuyruğu İşle'),
                   ),
                   OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        final res = await ref
+                            .read(apiClientProvider)
+                            .callRpc(
+                              'bildirimKuyruguIptalEt',
+                              body: const <String, dynamic>{
+                                'sebep': 'Hatalı toplu gönderim iptali',
+                              },
+                            );
+                        ref.invalidate(bildirimKuyruguProvider);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'İptal edilen kuyruk kaydı: ${res['iptalEdilenSayi'] ?? 0}',
+                              ),
+                            ),
+                          );
+                        }
+                      } on ApiException catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.userMessage)),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.cancel_schedule_send_outlined),
+                    label: const Text('Kuyruğu İptal Et'),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: () => _iysAyarDialog(context, ref),
                     icon: const Icon(Icons.settings_outlined),
                     label: const Text('İYS / Sender ID'),

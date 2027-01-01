@@ -59,7 +59,7 @@ void main() {
         ),
       );
       expect(find.text('Proje Eksik'), findsOneWidget);
-      expect(find.text('Alacak: 1.250,50 ₺'), findsOneWidget);
+      expect(find.text('1.250,50 ₺'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

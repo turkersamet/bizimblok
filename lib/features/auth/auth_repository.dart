@@ -21,6 +21,10 @@ abstract class AuthRepository {
     required String acikRizaVersiyonu,
   });
 
+  Future<void> signInWithGoogle();
+
+  Future<void> signInWithApple();
+
   Future<void> sendPasswordResetEmail(String email);
 
   Future<void> requestPhoneOtp(String phoneE164);
@@ -61,6 +65,24 @@ class LocalPreviewAuthRepository implements AuthRepository {
     required String aydinlatmaVersiyonu,
     required String acikRizaVersiyonu,
   }) async {
+    _ref
+        .read(authSessionProvider.notifier)
+        .setSession(
+          const AuthSessionState(isAuthenticated: true, hasKisiClaim: false),
+        );
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    _ref
+        .read(authSessionProvider.notifier)
+        .setSession(
+          const AuthSessionState(isAuthenticated: true, hasKisiClaim: false),
+        );
+  }
+
+  @override
+  Future<void> signInWithApple() async {
     _ref
         .read(authSessionProvider.notifier)
         .setSession(
